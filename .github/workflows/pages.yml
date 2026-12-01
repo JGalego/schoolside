@@ -1,12 +1,20 @@
 name: Deploy to GitHub Pages
 
+# Tests and builds on every code change and every week, but only deploys when the built site
+# differs from the one that is live (scripts/site_changed.py). So these do not redeploy:
+#   - README or docs changes (the workflow does not even start),
+#   - a weekly run when no new data has been published,
+#   - changes to tests or scripts that leave the site's files as they were.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   schedule:
     # Weekly, to pick up new Ofsted outcomes, the latest school register and ONS rents.
     - cron: "23 5 * * 1"
-  workflow_dispatch:
+  workflow_dispatch: # a manual run always deploys
 
 permissions:
   contents: read
@@ -20,6 +28,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.changed.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -33,13 +43,28 @@ jobs:
           node --test tests/js/*.test.mjs
       - name: Download the open data and build web/data/
         run: uv run python -m home_school.build
-      - uses: actions/configure-pages@v5
+      - id: pages
+        uses: actions/configure-pages@v5
+      - id: changed
+        name: Is the built site different from the live one?
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "Manual run: deploying." >&2
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            uv run python scripts/site_changed.py "$BASE_URL" web >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-pages-artifact@v3
+        if: steps.changed.outputs.deploy == 'true'
         with:
           path: web
 
   deploy:
     needs: build
+    if: needs.build.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

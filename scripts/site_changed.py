@@ -1,0 +1,82 @@
+"""Would deploying the site we just built change what is live?
+
+Prints `deploy=true` or `deploy=false` on stdout (ready to append to $GITHUB_OUTPUT) and the
+reasons on stderr. The Pages workflow uses it so that a weekly run with no new data, or a push
+that does not touch the site, does not redeploy an identical copy.
+
+Every file in web/ is compared with the same file on the live site. Only `built_at`, the time
+the data files were generated, is ignored, because it differs on every build. If the live site
+cannot be reached, or a file is missing there, the answer is true: deploying is the safe default.
+
+Usage: python scripts/site_changed.py https://user.github.io/repo [web]
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+DATA_FILE = "data/schools.json"
+
+
+def normalise(rel: str, body: bytes) -> bytes:
+    """The bytes to compare: the data file without its build timestamp, anything else as is."""
+    if rel == DATA_FILE:
+        try:
+            doc = json.loads(body)
+            doc.get("meta", {}).pop("built_at", None)
+            return json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
+        except (ValueError, AttributeError):
+            pass
+    return body
+
+
+def fetch(url: str) -> bytes | None:
+    """The live file, or None if it cannot be had."""
+    request = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "schoolside-site-check"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as resp:
+            return resp.read()
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def differences(base_url: str, web_dir: Path, get=fetch) -> list[str]:
+    """Why the live site differs from `web_dir`; empty if deploying would change nothing."""
+    base = base_url.rstrip("/")
+    nonce = int(time.time())  # a changing query string keeps a CDN from answering with an old copy
+    if get(f"{base}/index.html?nocache={nonce}") is None:
+        return ["the live site could not be fetched"]  # no point asking for every file in turn
+    reasons = []
+    for path in sorted(p for p in web_dir.rglob("*") if p.is_file()):
+        rel = path.relative_to(web_dir).as_posix()
+        live = get(f"{base}/{rel}?nocache={nonce}")
+        if live is None:
+            reasons.append(f"not on the live site: {rel}")
+        elif normalise(rel, live) != normalise(rel, path.read_bytes()):
+            reasons.append(f"changed: {rel}")
+    return reasons
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    web_dir = Path(argv[2]) if len(argv) > 2 else Path("web")
+    reasons = differences(argv[1], web_dir)
+    if reasons:
+        print(f"The built site differs from {argv[1]}:", file=sys.stderr)
+        for r in reasons[:20]:
+            print(f"  {r}", file=sys.stderr)
+    else:
+        print(f"The built site is identical to {argv[1]}: nothing to deploy.", file=sys.stderr)
+    print(f"deploy={'true' if reasons else 'false'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

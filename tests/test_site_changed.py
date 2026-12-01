@@ -1,0 +1,89 @@
+import functools
+import http.server
+import importlib.util
+import json
+import shutil
+import threading
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "site_changed.py"
+spec = importlib.util.spec_from_file_location("site_changed", SCRIPT)
+site_changed = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(site_changed)
+
+
+def make_site(root: Path, built_at="2026-12-01T10:00:00+00:00", js="console.log(1)"):
+    (root / "data").mkdir(parents=True, exist_ok=True)
+    (root / "index.html").write_text("<html>hi</html>")
+    (root / "app.js").write_text(js)
+    (root / "data" / "schools.json").write_text(json.dumps({"meta": {"built_at": built_at, "schools": 2}, "schools": [1, 2]}))
+    (root / "data" / "rents.json").write_text(json.dumps({"state": "ready"}))
+    return root
+
+
+@pytest.fixture
+def live(tmp_path):
+    """A stand-in for the published site, served over HTTP."""
+    root = make_site(tmp_path / "live")
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(root)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield root, f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+
+
+def test_an_identical_site_needs_no_deploy(tmp_path, live):
+    _, url = live
+    assert site_changed.differences(url, make_site(tmp_path / "built")) == []
+
+
+def test_only_the_build_time_differing_is_not_a_change(tmp_path, live):
+    _, url = live
+    built = make_site(tmp_path / "built", built_at="2026-12-08T05:23:00+00:00")
+    assert site_changed.differences(url, built) == []
+
+
+def test_changed_data_or_code_is_a_change(tmp_path, live):
+    _, url = live
+    built = make_site(tmp_path / "built", js="console.log(2)")
+    assert site_changed.differences(url, built) == ["changed: app.js"]
+
+    built = make_site(tmp_path / "built2")
+    doc = json.loads((built / "data" / "schools.json").read_text())
+    doc["meta"]["schools"] = 3  # e.g. a school opened
+    (built / "data" / "schools.json").write_text(json.dumps(doc))
+    assert site_changed.differences(url, built) == ["changed: data/schools.json"]
+
+
+def test_a_new_file_is_a_change(tmp_path, live):
+    _, url = live
+    built = make_site(tmp_path / "built")
+    (built / "share.js").write_text("export {}")
+    assert site_changed.differences(url, built) == ["not on the live site: share.js"]
+
+
+def test_an_unreachable_site_means_deploy_and_is_not_asked_about_every_file(tmp_path):
+    built = make_site(tmp_path / "built")
+    asked = []
+
+    def down(url):
+        asked.append(url)
+        return None
+
+    assert site_changed.differences("https://example.test/app", built, get=down) == ["the live site could not be fetched"]
+    assert len(asked) == 1
+
+
+def test_main_prints_a_value_github_can_read(tmp_path, live, capsys):
+    _, url = live
+    assert site_changed.main(["site_changed.py", url, str(make_site(tmp_path / "same"))]) == 0
+    assert capsys.readouterr().out == "deploy=false\n"
+    assert site_changed.main(["site_changed.py", url, str(make_site(tmp_path / "diff", js="x"))]) == 0
+    assert capsys.readouterr().out == "deploy=true\n"
+    assert site_changed.main(["site_changed.py"]) == 2

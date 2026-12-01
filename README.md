@@ -46,6 +46,8 @@ Edits to `web/` show up on a browser refresh. Changes to the Python code need `j
 
 [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the tests, builds the data and deploys `web/`. It runs on every push to `main`, and **every Monday** so that new Ofsted outcomes, school register updates and ONS rents are picked up. A failed download fails the run, so the live site keeps its last good data.
 
+It only **deploys when that would change something**. Pushes that touch only Markdown or `docs/` do not start the workflow at all. Every other run still tests and builds, then `scripts/site_changed.py` compares each built file with the live site (ignoring the data's build timestamp) and skips the deploy if they are identical, which is what happens to a weekly run when no new data has been published, or to a change to the tests alone. If the live site cannot be reached it deploys. A manual run (**Actions → Run workflow**) always deploys.
+
 One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. The site is then at `https://<user>.github.io/<repo>/`. Every link in the page is relative, so it works under that sub-path.
 
 ## Your list lives in your browser
@@ -95,6 +97,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `rents.py`: finds the latest ONS rents workbook and reads the London boroughs from it.
   - `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
+- `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.
 - `tests/`: `pytest` for the build, `node --test tests/js/*.test.mjs` for the browser modules.
 
 Configuration (environment variables, build and local server only): `PORT`, `HOST`, `HOME_SCHOOL_DATA_DIR` (default `./data`), `HOME_SCHOOL_WEB_DIR` (default `./web`), `HOME_SCHOOL_REFRESH_DAYS` (default 7).
