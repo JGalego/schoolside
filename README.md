@@ -2,6 +2,12 @@
 
 *Pick the school first, then the street.*
 
+<p align="center">
+  <a href="https://jgalego.github.io/schoolside/"><img src="docs/demo.gif" alt="Searching for a school, adding four more from a pasted list, showing every London school coloured by Ofsted outcome, opening a school's inspection grades and admissions, then looking at sold prices, bedroom and price filters, borough rents and sharing the list" width="800"></a>
+  <br>
+  <sub>Search, add schools in bulk, see the Ofsted levels, drill into a school, look at homes nearby, share the list.</sub>
+</p>
+
 A static web app for house-hunting around London schools. There is no server: it is plain files that GitHub Pages (or any static host) can serve.
 
 1. **Add schools** by searching, or paste a whole list. Names are matched against the DfE school register, so it copes with partial names, typos and acronyms ("JAGS"). Lines that could mean several schools come back as a short list to choose from. Your list is saved in your browser, and **Share** copies a link that lets anyone add the same schools to their own list.
@@ -37,6 +43,7 @@ Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first
 | `just refresh` | The same, ignoring cached downloads |
 | `just test` | Run the Python and JavaScript tests |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
+| `just demo` | Re-record `docs/demo.gif` (and a local `docs/demo.mp4`, which is git-ignored). Needs ffmpeg, Chrome and an internet connection |
 | `just export-shortlist` | Print the list saved by the earlier server version, ready to paste into the app |
 | `just clean-cache` | Delete downloaded data and `web/data/` |
 
@@ -98,6 +105,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
 - `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.
+- `scripts/record_demo.py`: records the walkthrough in `docs/` (`just demo`).
 - `tests/`: `pytest` for the build, `node --test tests/js/*.test.mjs` for the browser modules.
 
 Configuration (environment variables, build and local server only): `PORT`, `HOST`, `HOME_SCHOOL_DATA_DIR` (default `./data`), `HOME_SCHOOL_WEB_DIR` (default `./web`), `HOME_SCHOOL_REFRESH_DAYS` (default 7).

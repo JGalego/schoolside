@@ -8,3 +8,6 @@ build/
 
 # Downloaded datasets, caches and your saved school list
 data/
+
+# The full-quality walkthrough is made locally by `just demo`; only the GIF is committed
+docs/demo.mp4

@@ -31,6 +31,10 @@ clean-cache:
 boroughs:
     uv run python scripts/build_boroughs.py
 
+# Re-record docs/demo.mp4 and docs/demo.gif (needs ffmpeg, Chrome and an internet connection)
+demo: _data
+    uv run --with playwright python scripts/record_demo.py
+
 # Print the school list saved by the old server version (data/app.db) so it can be pasted into the app
 export-shortlist:
     uv run python scripts/export_shortlist.py
