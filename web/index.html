@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Schoolside · London</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://jgalego.github.io/schoolside/">
   <meta name="description" content="Shortlist London schools, see their Ofsted outcomes on a map, then look at the homes around them.">
   <meta name="theme-color" content="#1f3a5f">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -27,6 +28,7 @@
     <aside class="sidebar" id="sidebar">
       <!-- List view -->
       <div id="list-view" class="view">
+        <section id="share-banner" class="share-banner" aria-label="Shared list" hidden></section>
         <section class="panel add-panel">
           <label class="label" for="search">Add a school</label>
           <div class="searchbox">
@@ -52,9 +54,12 @@
         <section class="panel list-panel">
           <div class="list-head">
             <h2>Your schools <span id="count" class="count"></span></h2>
-            <div class="seg" role="group" aria-label="Colour pins by">
-              <button type="button" data-colour="ofsted" class="seg-btn">Ofsted</button>
-              <button type="button" data-colour="phase" class="seg-btn">Phase</button>
+            <div class="list-tools">
+              <button type="button" id="share-btn" class="btn small" title="Copy a link to this list of schools" hidden>Share</button>
+              <div class="seg" role="group" aria-label="Colour pins by">
+                <button type="button" data-colour="ofsted" class="seg-btn">Ofsted</button>
+                <button type="button" data-colour="phase" class="seg-btn">Phase</button>
+              </div>
             </div>
           </div>
           <div id="filter-bar" class="filter-bar" hidden></div>
@@ -77,7 +82,7 @@
              Sold prices: HM Land Registry Price Paid Data. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS Open Geography Portal. Postcodes: <a href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a> (ONS, OS, Royal Mail).</p>
           <p>Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right.</p>
           <p>Homes for sale and to rent are not copied into this app: the portal buttons open each site's own live search around the school.</p>
-          <p>Your list is saved in this browser only: there is no account and nothing is sent to a server. Use "Copy my list" to move it to another browser.</p>
+          <p>Your list is saved in this browser only: there is no account and nothing is sent to a server. "Share" copies a link that carries just the school numbers, and anyone who opens it can add those schools to their own list.</p>
         </details>
       </footer>
     </aside>

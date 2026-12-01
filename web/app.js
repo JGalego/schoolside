@@ -1,6 +1,7 @@
 // Schoolside: front end (vanilla JS + Leaflet, no build step, no server).
 
 import { loadSchoolData, loadRentFigures } from './data.js';
+import { buildShareUrl, parseShareHash } from './share.js';
 
 const LEVELS = {
   5: { colour: '#0d7a4e', label: 'Exceptional / Outstanding' },
@@ -103,6 +104,7 @@ async function start() {
   $('#search').placeholder = 'Name, postcode or URN, e.g. Graveney';
   await loadSchools();
   if (prefs.showAll) showAllSchools(true);
+  checkSharedLink();
 }
 
 function renderStatus(s) {
@@ -597,6 +599,7 @@ function renderList() {
   const list = $('#school-list');
   $('#count').textContent = state.schools.length ? `(${state.schools.length})` : '';
   $('#empty').hidden = state.schools.length > 0;
+  $('#share-btn').hidden = state.schools.length === 0;
   // Filtering by borough hides cards but keeps each school's number, so it still matches its map pin.
   const shown = state.schools.map((s, i) => [s, i]).filter(([s]) => !state.boroughFilter || s.la === state.boroughFilter);
   const bar = $('#filter-bar');
@@ -915,6 +918,102 @@ $('#import-results').addEventListener('click', async (e) => {
   box.classList.add('resolved');
   box.querySelectorAll('[data-add]').forEach((b) => (b.disabled = true));
   btn.textContent = 'Added';
+});
+
+// ---------------------------------------------------------------------------
+// Share links
+
+// A link that is copied from a local copy (localhost) would be useless to anyone else, so it
+// points at the published site instead.
+function shareBase() {
+  const local = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+  const canonical = document.querySelector('link[rel=canonical]')?.href;
+  return local && canonical ? canonical : `${location.origin}${location.pathname}`;
+}
+
+async function shareList() {
+  const urns = state.schools.map((s) => s.urn);
+  if (!urns.length) return;
+  const url = buildShareUrl(shareBase(), urns);
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(`Link copied. It carries these ${urns.length} school${urns.length === 1 ? '' : 's'} and nothing else.`);
+  } catch {
+    window.prompt('Copy this link to share your list', url); // no clipboard access
+  }
+}
+$('#share-btn').addEventListener('click', shareList);
+
+let pendingShare = null; // { schools, fresh, unknown } for a shared link that has not been dealt with
+
+function checkSharedLink() {
+  const urns = parseShareHash(location.hash);
+  if (!urns) return;
+  const schools = urns.filter((u) => db.schools.has(u)).map((u) => db.schools.get(u));
+  pendingShare = {
+    schools,
+    fresh: schools.filter((s) => !db.has(s.urn)),
+    unknown: urns.length - schools.length,
+  };
+  if (state.selected) showList(); // the banner lives in the list view
+  renderShareBanner();
+}
+window.addEventListener('hashchange', () => state.ready && checkSharedLink());
+
+function clearShareLink() {
+  pendingShare = null;
+  if (parseShareHash(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  renderShareBanner();
+}
+
+function renderShareBanner() {
+  const box = $('#share-banner');
+  if (!pendingShare) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const { schools, fresh, unknown } = pendingShare;
+  const shown = schools.slice(0, 6);
+  const names = shown.map((s) => `<li>${esc(s.name)} <span class="muted">· ${esc(s.la)}</span></li>`).join('');
+  const more = schools.length > shown.length ? `<li class="muted">and ${schools.length - shown.length} more</li>` : '';
+  const gone = unknown ? `<p class="muted">${unknown} school${unknown === 1 ? '' : 's'} in this link ${unknown === 1 ? 'is' : 'are'} no longer in the register.</p>` : '';
+  const n = (k) => `${k} school${k === 1 ? '' : 's'}`;
+  let lead = `Someone shared ${n(schools.length)} with you.`;
+  if (!schools.length) lead = 'This link has no schools that are still in the register.';
+  else if (!fresh.length) lead = `Someone shared ${n(schools.length)} with you. They are all on your list already.`;
+  box.innerHTML = `<h2>Shared list</h2>
+    <p>${lead}</p>
+    ${schools.length ? `<ul>${names}${more}</ul>` : ''}${gone}
+    <div class="row">
+      ${fresh.length ? `<button class="btn small primary" type="button" data-act="add">Add ${fresh.length === schools.length ? 'to my list' : `${fresh.length} new to my list`}</button>` : ''}
+      <button class="btn small" type="button" data-act="dismiss">${fresh.length ? 'Dismiss' : 'Close'}</button>
+    </div>`;
+  box.hidden = false;
+}
+
+$('#share-banner').addEventListener('click', async (e) => {
+  const act = e.target.closest('button')?.dataset.act;
+  if (act === 'dismiss') clearShareLink();
+  if (act === 'add' && pendingShare) {
+    const { added } = db.addMany(pendingShare.fresh.map((s) => s.urn));
+    clearShareLink();
+    await loadSchools();
+    fitAll();
+    toast(`Added ${added.length} school${added.length === 1 ? '' : 's'} to your list`, {
+      label: 'Undo',
+      run: async () => {
+        for (const urn of added) {
+          try {
+            db.remove(urn);
+          } catch {
+            /* already removed */
+          }
+        }
+        await loadSchools();
+      },
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------

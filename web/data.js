@@ -59,6 +59,21 @@ export class SchoolData {
     return { removed: urn };
   }
 
+  has(urn) {
+    return this.shortlist.has(urn);
+  }
+
+  /** Add several schools at once (a shared link). Unknown URNs, such as closed schools, are skipped. */
+  addMany(urns) {
+    const result = { added: [], already: [], unknown: [] };
+    for (const urn of urns) {
+      if (!this.schools.has(urn)) result.unknown.push(urn);
+      else if (this.shortlist.add(urn)) result.added.push(urn);
+      else result.already.push(urn);
+    }
+    return result;
+  }
+
   /** Add every recognisable school in a pasted list; report the rest with suggestions. */
   importText(text) {
     const results = [];
