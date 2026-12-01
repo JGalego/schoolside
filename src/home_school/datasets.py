@@ -1,4 +1,4 @@
-"""Download, cache and index the London subset of the DfE school register and Ofsted outcomes."""
+"""Download and cache the London subset of the DfE school register and Ofsted outcomes."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import csv
 import json
 import logging
 import time
-from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -16,7 +15,6 @@ import httpx
 from . import ofsted
 from .config import GIAS_URL, OFSTED_DATASET_API, REFRESH_AFTER_DAYS
 from .geo import bng_to_latlng
-from .matching import SchoolMatcher
 
 log = logging.getLogger(__name__)
 
@@ -25,19 +23,6 @@ OFSTED_FILE = "ofsted_london.json"
 
 # Establishment groups that are not schools a family would apply to.
 EXCLUDED_GROUPS = {"Universities", "Other types"}
-
-
-@dataclass
-class LoadStatus:
-    state: str = "loading"  # loading | ready | error
-    message: str = "Starting up"
-    progress: float | None = None
-    refreshing: bool = False
-    warnings: list[str] = field(default_factory=list)
-    gias_date: str | None = None
-    ofsted_as_at: str | None = None
-    schools: int = 0
-    ofsted_schools: int = 0
 
 
 def _int(text: str | None) -> int | None:
@@ -180,156 +165,121 @@ def _read_json(path: Path) -> dict | None:
         return None
 
 
-class Datasets:
-    """In-memory view of London schools with their Ofsted outcomes."""
+def _stale(cached: dict) -> bool:
+    return time.time() - cached.get("fetched_at", 0) > REFRESH_AFTER_DAYS * 86400
 
-    def __init__(self, data_dir: Path, client: httpx.AsyncClient):
+
+class Datasets:
+    """London schools with their Ofsted outcomes, from cached files or fresh downloads."""
+
+    def __init__(self, data_dir: Path, client: httpx.AsyncClient | None):
         self.data_dir = data_dir
         self.client = client
-        self.status = LoadStatus()
         self.schools: dict[int, dict] = {}
         self.ofsted_rows: dict[int, dict] = {}
         self.summaries: dict[int, dict] = {}
-        self.matcher: SchoolMatcher | None = None
-        self._lock = asyncio.Lock()
-
-    @property
-    def ready(self) -> bool:
-        return bool(self.schools)
+        self.gias_date: str | None = None
+        self.ofsted_as_at: str | None = None
+        self.warnings: list[str] = []
 
     # --- loading -------------------------------------------------------------
 
     def load_records(self, schools: list[dict], ofsted_rows: dict[int, dict] | None = None) -> None:
-        """Install school records (and optionally Ofsted rows) and rebuild indexes."""
+        """Install school records (and optionally Ofsted rows) and work out each school's summary."""
         self.schools = {s["urn"]: s for s in schools}
-        self.matcher = SchoolMatcher(schools)
         if ofsted_rows is not None:
             self.ofsted_rows = ofsted_rows
-        self._summarise()
-        self.status.schools = len(self.schools)
-        self.status.ofsted_schools = len(self.ofsted_rows)
-        self.status.state = "ready"
-        self.status.message = "Ready"
-        self.status.progress = None
-
-    def _summarise(self) -> None:
         self.summaries = {
             urn: ofsted.summarise(urn, self.ofsted_rows.get(urn), s.get("inspectorate"))
             for urn, s in self.schools.items()
         }
-        self.status.ofsted_schools = len(self.ofsted_rows)
 
     async def load(self, force: bool = False) -> None:
-        """Use cached data if present, then download anything missing or stale."""
-        async with self._lock:
-            self.data_dir.mkdir(parents=True, exist_ok=True)
-            cached_schools = None if force else _read_json(self.data_dir / SCHOOLS_FILE)
-            cached_ofsted = None if force else _read_json(self.data_dir / OFSTED_FILE)
+        """Use cached files that are recent enough, download the rest.
 
-            if cached_schools:
-                self.status.gias_date = cached_schools.get("source_date")
-                if cached_ofsted:
-                    self.status.ofsted_as_at = cached_ofsted.get("as_at")
-                    rows = {int(k): v for k, v in cached_ofsted.get("rows", {}).items()}
-                else:
-                    rows = None
-                self.load_records(cached_schools["schools"], rows)
-                log.info("Loaded %d London schools from cache", len(self.schools))
+        A download that fails falls back to the older cache with a warning. With no cache
+        (or `force`) it raises, so a build never publishes a site with missing data.
+        """
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        cached_schools = _read_json(self.data_dir / SCHOOLS_FILE)
+        cached_ofsted = _read_json(self.data_dir / OFSTED_FILE)
 
-            stale_schools = not cached_schools or self._stale(cached_schools)
-            stale_ofsted = not cached_ofsted or self._stale(cached_ofsted)
-            if not (stale_schools or stale_ofsted):
-                return
-
-            self.status.refreshing = self.ready
+        schools_payload = cached_schools
+        refreshed = False
+        if force or not cached_schools or _stale(cached_schools):
             try:
-                if stale_schools:
-                    try:
-                        await self._refresh_schools()
-                    except Exception as exc:  # keep serving cached data if there is any
-                        log.exception("School register download failed")
-                        if not self.ready:
-                            self.status.state = "error"
-                            self.status.message = f"Could not download the school register: {exc}"
-                            return
-                        self._warn(f"School register refresh failed ({exc}); using data from {self.status.gias_date}.")
-                if stale_ofsted or stale_schools:
-                    # On a first run the schools are usable now; Ofsted outcomes follow.
-                    self.status.refreshing = self.ready
-                    try:
-                        await self._refresh_ofsted()
-                    except Exception as exc:
-                        log.exception("Ofsted download failed")
-                        self._warn(f"Ofsted data could not be downloaded ({exc}).")
-            finally:
-                self.status.refreshing = False
-                if self.ready:
-                    self.status.state = "ready"
-                    self.status.message = "Ready"
-                    self.status.progress = None
+                schools_payload = await self._refresh_schools()
+                refreshed = True
+            except Exception as exc:
+                if force or not cached_schools:
+                    raise
+                log.warning("School register download failed: %s", exc)
+                self._warn(f"School register refresh failed ({exc}); using data from {cached_schools.get('source_date')}.")
+        assert schools_payload is not None
+        self.gias_date = schools_payload.get("source_date")
+        schools = schools_payload["schools"]
+        urns = {s["urn"] for s in schools}
 
-    def _stale(self, cached: dict) -> bool:
-        return time.time() - cached.get("fetched_at", 0) > REFRESH_AFTER_DAYS * 86400
+        ofsted_payload = cached_ofsted
+        if force or refreshed or not cached_ofsted or _stale(cached_ofsted):
+            try:
+                ofsted_payload = await self._refresh_ofsted(urns)
+            except Exception as exc:
+                if force or not cached_ofsted:
+                    raise
+                log.warning("Ofsted download failed: %s", exc)
+                self._warn(f"Ofsted data could not be refreshed ({exc}); using data as at {cached_ofsted.get('as_at')}.")
+        assert ofsted_payload is not None
+        self.ofsted_as_at = ofsted_payload.get("as_at")
+        rows = {int(k): v for k, v in ofsted_payload.get("rows", {}).items()}
+        self.load_records(schools, rows)
+        log.info("%d London schools; Ofsted outcomes as at %s", len(self.schools), self.ofsted_as_at)
 
     def _warn(self, message: str) -> None:
-        if message not in self.status.warnings:
-            self.status.warnings.append(message)
-
-    def _progress(self, message: str, progress: float | None = None, quiet: bool = False) -> None:
-        if not self.ready:
-            self.status.message = message
-            self.status.progress = progress
-        if not quiet:
-            log.info("%s", message)
+        if message not in self.warnings:
+            self.warnings.append(message)
 
     async def _download(self, url: str, dest: Path, label: str) -> None:
+        assert self.client is not None
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(".part")
         timeout = httpx.Timeout(900, connect=30)
         async with self.client.stream("GET", url, timeout=timeout) as resp:
             resp.raise_for_status()
-            total = int(resp.headers.get("content-length") or 0)
             log.info("%s from %s", label, url)
             done = 0
-            last = 0.0
             with open(tmp, "wb") as fh:
                 async for chunk in resp.aiter_bytes(1 << 16):
                     fh.write(chunk)
                     done += len(chunk)
-                    if time.monotonic() - last > 0.5:
-                        last = time.monotonic()
-                        size = f"{done / 1e6:.0f} MB" + (f" of {total / 1e6:.0f} MB" if total else "")
-                        self._progress(f"{label} ({size})", done / total if total else None, quiet=True)
         tmp.replace(dest)
         log.info("%s: done, %.0f MB", label, done / 1e6)
 
-    async def _refresh_schools(self) -> None:
+    async def _refresh_schools(self) -> dict:
         raw = self.data_dir / "raw" / "gias.csv"
         today = date.today()
         last_error: Exception | None = None
         for back in range(8):  # the extract is dated; today's may not be published yet
             day = today - timedelta(days=back)
             url = GIAS_URL.format(date=day.strftime("%Y%m%d"))
-            self._progress(f"Downloading the DfE school register for {day:%d %b %Y}", quiet=True)
             try:
                 await self._download(url, raw, "Downloading the DfE school register")
             except httpx.HTTPStatusError as exc:
                 last_error = exc
                 continue
-            self._progress("Processing the school register")
+            log.info("Processing the school register")
             schools = await asyncio.to_thread(process_gias, raw)
+            raw.unlink(missing_ok=True)
             if not schools:
                 raise ValueError("No London schools found in the school register")
             payload = {"source_date": day.isoformat(), "fetched_at": time.time(), "schools": schools}
             _write_json(self.data_dir / SCHOOLS_FILE, payload)
-            raw.unlink(missing_ok=True)
-            self.status.gias_date = day.isoformat()
-            self.load_records(schools)
-            return
+            return payload
         raise RuntimeError(f"no recent extract available ({last_error})")
 
-    async def _refresh_ofsted(self) -> None:
-        self._progress("Finding the latest Ofsted inspection outcomes")
+    async def _refresh_ofsted(self, urns: set[int]) -> dict:
+        assert self.client is not None
+        log.info("Finding the latest Ofsted inspection outcomes")
         resp = await self.client.get(OFSTED_DATASET_API)
         resp.raise_for_status()
         attachments = resp.json().get("details", {}).get("attachments", [])
@@ -339,22 +289,13 @@ class Datasets:
         attachment, as_at = latest
         raw = self.data_dir / "raw" / "ofsted.csv"
         await self._download(attachment["url"], raw, "Downloading Ofsted inspection outcomes")
-        rows = await asyncio.to_thread(process_ofsted, raw, set(self.schools))
-        as_at_text = f"{as_at.day} {as_at:%B %Y}"
+        rows = await asyncio.to_thread(process_ofsted, raw, urns)
+        raw.unlink(missing_ok=True)
         payload = {
-            "as_at": as_at_text,
+            "as_at": f"{as_at.day} {as_at:%B %Y}",
             "source_url": attachment["url"],
             "fetched_at": time.time(),
             "rows": {str(k): v for k, v in rows.items()},
         }
         _write_json(self.data_dir / OFSTED_FILE, payload)
-        raw.unlink(missing_ok=True)
-        self.ofsted_rows = rows
-        self.status.ofsted_as_at = as_at_text
-        self._summarise()
-        self.status.warnings = [w for w in self.status.warnings if not w.startswith("Ofsted")]
-
-    # --- queries -------------------------------------------------------------
-
-    def status_dict(self) -> dict:
-        return asdict(self.status)
+        return payload

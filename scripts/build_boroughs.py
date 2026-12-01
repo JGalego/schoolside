@@ -1,4 +1,4 @@
-"""Rebuild src/home_school/static/boroughs.geojson from the ONS Open Geography Portal.
+"""Rebuild web/boroughs.geojson from the ONS Open Geography Portal.
 
 Boundaries: Local Authority Districts (May 2025), generalised to 20 m (BGC), England and Wales,
 filtered to the 32 London boroughs and the City of London. Contains public sector information
@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 SERVICE = "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LAD_MAY_2025_UK_BGC_V2/FeatureServer/0/query"
-OUT = Path(__file__).resolve().parent.parent / "src" / "home_school" / "static" / "boroughs.geojson"
+OUT = Path(__file__).resolve().parent.parent / "web" / "boroughs.geojson"
 DECIMALS = 5  # about a metre
 
 

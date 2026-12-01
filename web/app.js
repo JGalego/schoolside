@@ -1,4 +1,6 @@
-// Schoolside: front end (vanilla JS + Leaflet, no build step).
+// Schoolside: front end (vanilla JS + Leaflet, no build step, no server).
+
+import { loadSchoolData, loadRentFigures } from './data.js';
 
 const LEVELS = {
   5: { colour: '#0d7a4e', label: 'Exceptional / Outstanding' },
@@ -65,7 +67,6 @@ const savePrefs = () => localStorage.setItem('home-school-prefs', JSON.stringify
 
 const state = {
   ready: false,
-  wasRefreshing: false,
   schools: [],
   missing: [],
   selected: null,
@@ -79,71 +80,43 @@ const state = {
   allSchools: null,
   boroughs: null, // GeoJSON of the London boroughs
   boroughFilter: null, // borough name the list is filtered to
-  rents: null, // /api/rents
+  rents: null, // borough rent figures (data/rents.json)
 };
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
-  let body = null;
-  try {
-    body = await res.json();
-  } catch {
-    /* empty body */
-  }
-  if (!res.ok) {
-    const detail = body && body.detail;
-    throw new Error(typeof detail === 'string' ? detail : detail ? JSON.stringify(detail) : `${res.status} ${res.statusText}`);
-  }
-  return body;
-}
+let db = null; // the school data and your list, all in the browser (see data.js)
 
 // ---------------------------------------------------------------------------
-// Status and data loading
+// Start-up
 
-async function pollStatus() {
-  let s;
+async function start() {
+  renderStatus({ state: 'loading', message: 'Loading the school data' });
   try {
-    s = await api('/api/status');
-  } catch {
-    renderStatus({ state: 'error', message: 'Cannot reach the app server' });
-    setTimeout(pollStatus, 3000);
+    db = await loadSchoolData();
+  } catch (e) {
+    renderStatus({ state: 'error', message: `Could not load the school data: ${e.message}` });
     return;
   }
-  renderStatus(s);
-  if (s.state === 'ready' && !state.ready) {
-    state.ready = true;
-    $('#search').disabled = false;
-    $('#import-btn').disabled = false;
-    $('#search').placeholder = 'Name, postcode or URN, e.g. Graveney';
-    await loadSchools();
-    if (prefs.showAll) showAllSchools(true);
-  } else if (s.state === 'ready' && state.wasRefreshing && !s.refreshing) {
-    // A background refresh finished: pick up the new Ofsted outcomes.
-    state.allSchools = null;
-    await loadSchools();
-    if (prefs.showAll) showAllSchools(true);
-    if (state.selected) select(state.selected);
-  }
-  state.wasRefreshing = !!s.refreshing;
-  if (s.state === 'loading') setTimeout(pollStatus, 1000);
-  else if (s.refreshing) setTimeout(pollStatus, 4000);
+  renderStatus({ state: 'ready', ...db.meta });
+  state.ready = true;
+  $('#search').disabled = false;
+  $('#import-btn').disabled = false;
+  $('#search').placeholder = 'Name, postcode or URN, e.g. Graveney';
+  await loadSchools();
+  if (prefs.showAll) showAllSchools(true);
 }
 
 function renderStatus(s) {
   const el = $('#status');
-  el.className = `status ${s.state === 'ready' ? (s.refreshing ? 'loading' : 'ready') : s.state}`;
+  el.className = `status ${s.state}`;
+  el.title = s.built_at ? `School data updated ${fmtDate(s.built_at.slice(0, 10))}` : '';
   if (s.state === 'ready') {
     const warn = (s.warnings || []).length ? ` <span title="${esc(s.warnings.join('\n'))}">⚠</span>` : '';
-    el.innerHTML = `<span class="dot"></span><span>${Number(s.schools).toLocaleString('en-GB')} London schools · Ofsted to ${esc(s.ofsted_as_at || 'n/a')}${s.refreshing ? ' · updating data…' : ''}${warn}</span>`;
+    el.innerHTML = `<span class="dot"></span><span>${Number(s.schools).toLocaleString('en-GB')} London schools · Ofsted to ${esc(s.ofsted_as_at || 'n/a')}${warn}</span>`;
   } else if (s.state === 'loading') {
-    const bar = s.progress != null ? `<span class="bar"><i style="width:${Math.round(s.progress * 100)}%"></i></span>` : '';
-    el.innerHTML = `<span class="dot"></span><span>${esc(s.message)}… <span class="muted">(first run only)</span></span>${bar}`;
+    el.innerHTML = `<span class="dot"></span><span>${esc(s.message)}…</span>`;
   } else {
     el.innerHTML = `<span class="dot"></span><span>${esc(s.message)}</span> <button class="btn small" id="retry">Retry</button>`;
-    $('#retry')?.addEventListener('click', async () => {
-      await api('/api/refresh', { method: 'POST' }).catch(() => {});
-      setTimeout(pollStatus, 500);
-    });
+    $('#retry')?.addEventListener('click', start);
   }
   $('#src-gias').textContent = s.gias_date ? ` (register of ${fmtDate(s.gias_date)})` : '';
   $('#src-ofsted').textContent = s.ofsted_as_at ? ` (inspections as at ${s.ofsted_as_at})` : '';
@@ -151,7 +124,7 @@ function renderStatus(s) {
 }
 
 async function loadSchools() {
-  const { schools, missing } = await api('/api/schools');
+  const { schools, missing } = db.list();
   state.schools = schools;
   state.missing = missing;
   renderList();
@@ -317,7 +290,7 @@ async function showAllSchools(on) {
 async function ensureAllSchools() {
   if (state.allSchools || !state.ready) return state.allSchools;
   try {
-    state.allSchools = await api('/api/map/schools');
+    state.allSchools = db.mapPoints();
   } catch (e) {
     toast(`Could not load schools: ${e.message}`);
   }
@@ -491,7 +464,7 @@ async function setBoroughs(on) {
   }
   try {
     if (!state.boroughs) {
-      const res = await fetch('/static/boroughs.geojson');
+      const res = await fetch(new URL('boroughs.geojson', import.meta.url));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       state.boroughs = await res.json();
     }
@@ -535,21 +508,16 @@ async function setBoroughs(on) {
   loadRents();
 }
 
-let rentTimer = null;
 async function loadRents() {
   if (state.rents?.state === 'ready') return;
   try {
-    state.rents = await api('/api/rents');
+    state.rents = await loadRentFigures();
   } catch (e) {
     state.rents = { state: 'error', message: `Could not load rent figures: ${e.message}` };
   }
   restyleBoroughs();
   const s = selectedSchool();
   if (s) renderRentPanel(s);
-  if (state.rents.state === 'loading') {
-    clearTimeout(rentTimer);
-    rentTimer = setTimeout(loadRents, 4000); // first run: the ONS file is still downloading
-  }
 }
 
 function signedPct(v) {
@@ -716,7 +684,7 @@ document.querySelectorAll('.seg-btn').forEach((b) =>
 
 async function addSchool(urn) {
   try {
-    const { added, school } = await api('/api/schools', { method: 'POST', body: JSON.stringify({ urn }) });
+    const { added, school } = db.add(urn);
     await loadSchools();
     if (state.selected) showList();
     const card = document.querySelector(`.card[data-urn="${urn}"]`);
@@ -732,7 +700,7 @@ async function addSchool(urn) {
 async function removeSchool(urn) {
   const s = state.schools.find((x) => x.urn === urn);
   try {
-    await api(`/api/schools/${urn}`, { method: 'DELETE' });
+    db.remove(urn);
   } catch (e) {
     toast(`Could not remove: ${e.message}`);
     return;
@@ -742,7 +710,7 @@ async function removeSchool(urn) {
   toast(`Removed ${s ? s.name : 'school'}`, {
     label: 'Undo',
     run: async () => {
-      await api('/api/schools', { method: 'POST', body: JSON.stringify({ urn }) });
+      db.add(urn);
       await loadSchools();
     },
   });
@@ -807,7 +775,7 @@ async function runSearch() {
   if (!q) return hideSuggestions();
   const seq = ++searchSeq;
   try {
-    const res = await api(`/api/search?q=${encodeURIComponent(q)}&limit=8`);
+    const res = db.search(q, 8);
     if (seq !== searchSeq) return;
     suggestions = res;
     activeIndex = res.length ? 0 : -1;
@@ -872,6 +840,21 @@ async function chooseSuggestion(s) {
 // Paste a list
 
 $('#import-btn').addEventListener('click', runImport);
+$('#copy-list').addEventListener('click', async () => {
+  const text = db ? db.exportText() : '';
+  const note = $('#import-note');
+  if (!text) {
+    note.textContent = 'Your list is empty.';
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    note.textContent = 'Copied. Paste it here in another browser to bring your list across.';
+  } catch {
+    $('#import-text').value = text; // no clipboard access: leave it in the box to copy by hand
+    note.textContent = 'Copy the text in the box.';
+  }
+});
 $('#import-text').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runImport();
 });
@@ -883,7 +866,7 @@ async function runImport() {
   btn.disabled = true;
   $('#import-note').textContent = 'Matching…';
   try {
-    const { results } = await api('/api/schools/import', { method: 'POST', body: JSON.stringify({ text }) });
+    const { results } = db.importText(text);
     renderImportResults(results);
     const n = (st) => results.filter((r) => r.status === st).length;
     const parts = [];
@@ -1241,7 +1224,7 @@ async function loadSales(s) {
   state.sales = { key, status: 'loading' };
   renderSales(s);
   try {
-    const data = await api(`/api/schools/${s.urn}/sales?radius_miles=${prefs.radius}&months=${prefs.months}`);
+    const data = await db.salesNear(s.urn, Number(prefs.radius), Number(prefs.months));
     state.salesCache.set(key, data);
     if (state.sales?.key !== key) return; // the user moved on
     state.sales = { key, status: 'ready', data };
@@ -1434,5 +1417,5 @@ function focusSale(id, fromList) {
 renderLegend();
 renderList();
 $('#empty').hidden = true;
-pollStatus();
+start();
 if (prefs.showBoroughs) setBoroughs(true);

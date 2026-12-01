@@ -1,6 +1,6 @@
 import json
 
-from home_school.config import STATIC_DIR
+from home_school.config import WEB_DIR
 
 LONDON_BOROUGHS = {
     "Barking and Dagenham", "Barnet", "Bexley", "Brent", "Bromley", "Camden", "City of London", "Croydon",
@@ -20,7 +20,7 @@ def _points(coords):
 
 
 def test_borough_boundaries_cover_london_with_school_register_names():
-    features = json.loads((STATIC_DIR / "boroughs.geojson").read_text())["features"]
+    features = json.loads((WEB_DIR / "boroughs.geojson").read_text())["features"]
     assert {f["properties"]["name"] for f in features} == LONDON_BOROUGHS  # the names GIAS uses for "LA (name)"
     for f in features:
         lats_lngs = [(lat, lng) for lng, lat in _points(f["geometry"]["coordinates"])]

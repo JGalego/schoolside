@@ -5,17 +5,14 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PACKAGE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = PACKAGE_DIR / "static"
-
-# Everything the app downloads or saves lives here (the justfile runs from the repo root).
+# Downloaded source files and their trimmed caches live here (the justfile runs from the repo root).
 DATA_DIR = Path(os.environ.get("HOME_SCHOOL_DATA_DIR", Path.cwd() / "data")).resolve()
 
-# Cached datasets older than this are refreshed in the background on start-up.
-REFRESH_AFTER_DAYS = int(os.environ.get("HOME_SCHOOL_REFRESH_DAYS", "7"))
+# The static site: committed front end in `web/`, with the generated data files in `web/data/`.
+WEB_DIR = Path(os.environ.get("HOME_SCHOOL_WEB_DIR", Path.cwd() / "web")).resolve()
 
-# Land Registry results are cached this long per postcode district.
-SALES_CACHE_SECONDS = 24 * 3600
+# Cached datasets older than this are downloaded again when the site is built.
+REFRESH_AFTER_DAYS = int(os.environ.get("HOME_SCHOOL_REFRESH_DAYS", "7"))
 
 USER_AGENT = "home-school/0.1 (personal London school and housing research tool)"
 
@@ -35,11 +32,6 @@ OFSTED_DATASET_PAGE = (
 OFSTED_STATE_REPORT_URL = "https://reports.ofsted.gov.uk/provider/21/{urn}"
 OFSTED_SEARCH_URL = "https://reports.ofsted.gov.uk/search?q={urn}"
 PERFORMANCE_URL = "https://www.compare-school-performance.service.gov.uk/school/{urn}"
-
-POSTCODES_API = "https://api.postcodes.io"
-
-# HM Land Registry Price Paid Data (open data, OGL v3.0).
-PRICE_PAID_CSV = "https://landregistry.data.gov.uk/app/ppd/ppd_data.csv"
 
 # ONS Price Index of Private Rents: average monthly rent by London borough (open data, OGL v3.0).
 ONS_BASE = "https://www.ons.gov.uk"

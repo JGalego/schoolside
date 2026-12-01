@@ -4,15 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Schoolside · London</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f3a5f'/%3E%3Cpath d='M8 15 16 8l8 7v9h-5v-6h-6v6H8z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="description" content="Shortlist London schools, see their Ofsted outcomes on a map, then look at the homes around them.">
+  <meta name="theme-color" content="#1f3a5f">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M8 15 16 8l8 7v9h-5v-6h-6v6H8z"/></svg>
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f3a5f"/><path d="M21.5 9.2C13 6.6 8.5 12.6 15.5 16c7 3.4 3.5 9.4-5 6.8" fill="none" stroke="#9fc2ee" stroke-width="2.4" stroke-linecap="round"/><circle cx="21.5" cy="9.2" r="3.2" fill="#1f3a5f" stroke="#fff" stroke-width="2"/><circle cx="10.5" cy="22.8" r="3.4" fill="#f2b84b"/></svg>
       <div>
         <h1>Schoolside</h1>
         <p class="tagline">Pick the school first, then the street.</p>
@@ -40,6 +42,7 @@
             <textarea id="import-text" rows="6" placeholder="Hampstead Parochial&#10;Belleville Primary, Wandsworth&#10;Graveney School&#10;JAGS"></textarea>
             <div class="row">
               <button id="import-btn" class="btn primary" type="button" disabled>Add schools</button>
+              <button id="copy-list" class="btn" type="button">Copy my list</button>
               <span id="import-note" class="muted small"></span>
             </div>
             <div id="import-results" class="import-results"></div>
@@ -74,6 +77,7 @@
              Sold prices: HM Land Registry Price Paid Data. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS Open Geography Portal. Postcodes: <a href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a> (ONS, OS, Royal Mail).</p>
           <p>Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right.</p>
           <p>Homes for sale and to rent are not copied into this app: the portal buttons open each site's own live search around the school.</p>
+          <p>Your list is saved in this browser only: there is no account and nothing is sent to a server. Use "Copy my list" to move it to another browser.</p>
         </details>
       </footer>
     </aside>
@@ -85,6 +89,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

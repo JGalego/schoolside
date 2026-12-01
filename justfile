@@ -5,27 +5,36 @@ port := env_var_or_default("PORT", "8642")
 default:
     @just --list
 
-# Serve the app on http://127.0.0.1:8642 (set PORT to change); downloads school data on first run
-run:
-    uv run uvicorn home_school.app:app --host {{host}} --port {{port}}
+# Serve the site on http://127.0.0.1:8642 (set PORT to change); builds the data first if it is missing
+run: _data
+    uv run python -m http.server {{port}} --bind {{host}} --directory web
 
-# Serve with auto-reload while editing the code
-dev:
-    uv run uvicorn home_school.app:app --host {{host}} --port {{port}} --reload --reload-dir src
+# Download the open data and write web/data/ (downloads under a week old are reused)
+build:
+    uv run python -m home_school.build
 
-# Re-download the DfE school register, Ofsted outcomes and ONS borough rents now
+# Download the school register, Ofsted outcomes and ONS rents again, then rebuild web/data/
 refresh:
-    uv run python -m home_school.refresh
+    uv run python -m home_school.build --force
 
-# Run the test suite
+# Run the Python and JavaScript tests
 test:
     uv run pytest -q
+    node --test tests/js/*.test.mjs
 
-# Delete cached datasets and lookups (your school list is kept)
+# Delete downloaded data and the generated web/data/ (your school list lives in your browser, so it is kept)
 clean-cache:
     rm -f data/london_schools.json data/ofsted_london.json data/rents_london.json
-    rm -rf data/raw
+    rm -rf data/raw web/data
 
-# Rebuild the London borough boundaries (static/boroughs.geojson) from the ONS Open Geography Portal
+# Rebuild the London borough boundaries (web/boroughs.geojson) from the ONS Open Geography Portal
 boroughs:
     uv run python scripts/build_boroughs.py
+
+# Print the school list saved by the old server version (data/app.db) so it can be pasted into the app
+export-shortlist:
+    uv run python scripts/export_shortlist.py
+
+[private]
+_data:
+    @test -f web/data/schools.json || just build

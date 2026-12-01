@@ -1,34 +1,56 @@
 # Schoolside
 
-A small local web app for house-hunting around London schools:
+*Pick the school first, then the street.*
 
-1. **Add schools** by searching, or paste a whole list. Names are matched against the DfE school register, so it copes with partial names, typos and acronyms ("JAGS"). Lines that could mean several schools come back as a short list to choose from.
+A static web app for house-hunting around London schools. There is no server: it is plain files that GitHub Pages (or any static host) can serve.
+
+1. **Add schools** by searching, or paste a whole list. Names are matched against the DfE school register, so it copes with partial names, typos and acronyms ("JAGS"). Lines that could mean several schools come back as a short list to choose from. Your list is saved in your browser.
 2. **See them on a map**: numbered pins coloured by Ofsted outcome (or by phase), with an optional layer of every London school.
 3. **Read their Ofsted data**: the latest report card grades (November 2025 framework), the last graded inspection under the previous framework, ungraded inspections, safeguarding and any category of concern.
 4. **Look at homes nearby**: switch between **Buy** and **Rent**, then one click opens Rightmove, Zoopla or OnTheMarket listings around the school with your radius, bedroom and price (or monthly rent) filters. When buying, recent sold prices from HM Land Registry are mapped and listed in the app. When renting, the school's borough shows ONS average rents by number of bedrooms and property type (with year-on-year change and your budget), and the map shades every borough by its average rent.
 5. **Admissions**: who sets a school's admission rules (the council, or the school or trust), whether it is selective, faith-based or single-sex, and links to GOV.UK's application page for the school's council.
 6. **London boroughs**: an optional map layer with borough boundaries and names. Click a borough for its school counts and admissions links, or to filter your list to it.
 
-## Run it
+## How it works
 
-Requirements: [`just`](https://github.com/casey/just) and [`uv`](https://docs.astral.sh/uv/). `uv` installs Python dependencies on first run.
+The big open datasets (the school register, Ofsted outcomes, ONS rents) are too large to fetch in a browser, so a **build step** downloads them, joins them and writes two small files into `web/data/`. The page loads those files and does everything else itself, in the browser:
+
+| Where | What |
+| --- | --- |
+| Build (`just build`, Python) | Downloads the DfE school register and Ofsted's latest outcomes, works out each school's inspection history and admissions guidance, and writes `web/data/schools.json` (about 500 KB over the wire). Downloads ONS borough rents into `web/data/rents.json`. |
+| Browser | Fuzzy school search, your saved list, the map, and **sold prices**: postcodes.io says which postcodes are near the school, then HM Land Registry's SPARQL service says what sold at them. Both allow requests from other sites. |
+
+## Run it locally
+
+Requirements: [`just`](https://github.com/casey/just), [`uv`](https://docs.astral.sh/uv/) and, for the tests, Node 20 or later.
 
 ```sh
 just run
 ```
 
-Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port.
-
-The first start downloads the DfE school register (~65 MB, about a minute) and Ofsted's latest monthly outcomes (~16 MB), plus ONS's rent figures (~19 MB, about 20 seconds to read). The page shows progress while this happens. Both are reduced to the ~3,100 open London schools and cached in `data/`, and are refreshed in the background once they are more than 7 days old.
+Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first run builds the data, which downloads the DfE school register (~65 MB), Ofsted's latest outcomes (~16 MB) and ONS's rents (~19 MB) and takes a couple of minutes. Downloads are cached in `data/` and reused for a week.
 
 | Recipe | What it does |
 | --- | --- |
-| `just run` | Serve the app |
-| `just dev` | Serve with auto-reload |
-| `just refresh` | Re-download the school register, Ofsted data and borough rents now |
+| `just run` | Serve `web/` (building the data first if it is missing) |
+| `just build` | Download the open data and write `web/data/` |
+| `just refresh` | The same, ignoring cached downloads |
+| `just test` | Run the Python and JavaScript tests |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
-| `just test` | Run the tests |
-| `just clean-cache` | Delete cached datasets (your school list is kept) |
+| `just export-shortlist` | Print the list saved by the earlier server version, ready to paste into the app |
+| `just clean-cache` | Delete downloaded data and `web/data/` |
+
+Edits to `web/` show up on a browser refresh. Changes to the Python code need `just build` again.
+
+## Publish on GitHub Pages
+
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the tests, builds the data and deploys `web/`. It runs on every push to `main`, and **every Monday** so that new Ofsted outcomes, school register updates and ONS rents are picked up. A failed download fails the run, so the live site keeps its last good data.
+
+One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. The site is then at `https://<user>.github.io/<repo>/`. Every link in the page is relative, so it works under that sub-path.
+
+## Your list lives in your browser
+
+There is no account and nothing is sent to a server. The list is stored in this browser's `localStorage`, so each browser (and each address, such as `localhost` and your Pages site) has its own. To move a list, use **Copy my list** under "Paste a list of schools", then paste it into the same box elsewhere. If you used the earlier server version, `just export-shortlist` prints that version's saved list in the same format.
 
 ## Data sources
 
@@ -38,9 +60,9 @@ All of these are free and open, and none need an API key.
 | --- | --- |
 | Schools, addresses, locations | DfE [Get Information about Schools](https://get-information-schools.service.gov.uk/) daily extract |
 | Inspection outcomes | Ofsted [monthly management information](https://www.gov.uk/government/statistical-data-sets/monthly-management-information-ofsteds-school-inspections-outcomes) (state-funded schools; the newest "latest inspections" file is found through the GOV.UK content API) |
-| Sold prices | HM Land Registry [Price Paid Data](https://landregistry.data.gov.uk/app/ppd) |
+| Sold prices | HM Land Registry [Price Paid Data](https://landregistry.data.gov.uk/app/ppd), queried live through its SPARQL endpoint |
 | Average rents by borough | ONS [Price Index of Private Rents](https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics) (monthly; the newest release is found through ONS's JSON view of the dataset page) |
-| Borough boundaries | ONS Open Geography Portal, Local Authority Districts (May 2025, generalised to 20 m), committed as `static/boroughs.geojson` |
+| Borough boundaries | ONS Open Geography Portal, Local Authority Districts (May 2025, generalised to 20 m), committed as `web/boroughs.geojson` |
 | Admissions links | GOV.UK "apply for a [primary](https://www.gov.uk/apply-for-primary-school-place) / [secondary](https://www.gov.uk/apply-for-secondary-school-place) school place" pages, one per council |
 | Postcode coordinates | [postcodes.io](https://postcodes.io) (ONS Postcode Directory) |
 | Map tiles | © OpenStreetMap contributors |
@@ -51,22 +73,27 @@ Notes:
 - **Report cards have no overall grade.** For report cards, the pin colour shows the school's weakest area; for older inspections it shows overall effectiveness. Detail views show every area.
 - **There is no catchment map, on purpose.** England has no national catchment dataset, many London schools admit by distance (the cut-off changes every year), and councils publish zones in their own formats. A wrong boundary on a house-buying map is worse than none, so the app explains who sets each school's admissions and links to the council's application page instead.
 - **Homes for sale and to rent are not copied into the app.** UK property portals have no public listings API and their terms forbid scraping. The portal buttons open each site's own live search, centred on the school's postcode. Sold prices are open data, so those are shown in the app (Buy mode only). There is no open dataset of individual lettings, so Rent mode shows ONS borough-wide averages (not asking prices near the school) and the portal links. The City of London has no ONS rent figures. Medians leave out non-market transfers (repossessions, transfers to companies, etc.).
+- **Sold prices need the internet.** They are fetched when you open a school in Buy mode, so a slow or unavailable postcodes.io or Land Registry service shows an error with a retry button; everything else works offline once the page has loaded.
 
 Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right.
 
 ## How it is built
 
-- `src/home_school/app.py`: FastAPI routes; also serves the single-page front end.
-- `datasets.py`: downloads, filters and caches the school register and Ofsted outcomes.
-- `matching.py`: free-text school name matching (normalisation, token coverage, acronyms, borough/postcode hints).
-- `ofsted.py`: turns Ofsted's management-information rows into a readable inspection history.
-- `rents.py`: finds the latest ONS rents workbook, reads the London boroughs from it and caches them (`data/rents_london.json`). The app works without it.
-- `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
-- `scripts/build_boroughs.py`: builds `static/boroughs.geojson` (boundaries and label points) from ONS.
-- `homes.py`: finds the postcode districts around a school, fetches Land Registry sales, geocodes them and keeps those within the radius.
-- `store.py`: SQLite (`data/app.db`) for your school list and lookup caches.
-- `static/`: vanilla JS + [Leaflet](https://leafletjs.com/); no build step.
+- `web/`: the site itself, in vanilla JS ES modules and [Leaflet](https://leafletjs.com/); no bundler.
+  - `app.js`: the interface and map. `index.html`, `styles.css`.
+  - `data.js`: search, your list, importing and map points, over the built data.
+  - `matching.js`: free-text school name matching (normalisation, word coverage, acronyms, borough and postcode hints).
+  - `homes.js`: sold prices from postcodes.io and the Land Registry.
+  - `store.js`: your list in `localStorage`.
+  - `boroughs.geojson`: borough boundaries and label points.
+  - `data/`: generated by the build, not committed.
+- `src/home_school/` (Python, build time only):
+  - `build.py`: writes `web/data/`.
+  - `datasets.py`: downloads, filters and caches the school register and Ofsted outcomes.
+  - `ofsted.py`: turns Ofsted's management-information rows into a readable inspection history.
+  - `rents.py`: finds the latest ONS rents workbook and reads the London boroughs from it.
+  - `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
+- `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
+- `tests/`: `pytest` for the build, `node --test tests/js/*.test.mjs` for the browser modules.
 
-Changes to `static/` (HTML, JS, CSS) show up on a browser refresh, even under `just run`. Changes to the Python code need a restart, or use `just dev`, which restarts on every save.
-
-Configuration (environment variables): `PORT`, `HOST`, `HOME_SCHOOL_DATA_DIR` (default `./data`), `HOME_SCHOOL_REFRESH_DAYS` (default 7).
+Configuration (environment variables, build and local server only): `PORT`, `HOST`, `HOME_SCHOOL_DATA_DIR` (default `./data`), `HOME_SCHOOL_WEB_DIR` (default `./web`), `HOME_SCHOOL_REFRESH_DAYS` (default 7).
