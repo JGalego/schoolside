@@ -29,6 +29,7 @@ A static web app for house-hunting around London schools. There is no server: it
 5. **Admissions**: who sets a school's admission rules (the council, or the school or trust), whether it is selective, faith-based or single-sex, and links to GOV.UK's application page for the school's council.
 6. **DfE school profiles**: each school links to its page on [Find and compare school and college profiles](https://find-compare-schools-colleges.service.gov.uk/) (beta), and one click compares up to six of your secondary schools side by side there. Pasting a profile or comparison link into the list box adds those schools.
 7. **London boroughs**: an optional map layer with borough boundaries and names. Click a borough for its school counts and admissions links, or to filter your list to it.
+8. **Tube map**: an optional layer with the Underground, DLR, Elizabeth line and London Overground in their TfL colours. Hover or tap a station to see its lines.
 
 ## How it works
 
@@ -86,6 +87,7 @@ All of these are free and open, and none need an API key.
 | Sold prices | HM Land Registry [Price Paid Data](https://landregistry.data.gov.uk/app/ppd), queried live through its SPARQL endpoint |
 | Average rents by borough | ONS [Price Index of Private Rents](https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics) (monthly; the newest release is found through ONS's JSON view of the dataset page) |
 | Borough boundaries | ONS Open Geography Portal, Local Authority Districts (May 2025, generalised to 20 m), committed as `web/boroughs.geojson` |
+| Tube map | Transport for London [Unified API](https://tfl.gov.uk/info-for/open-data-users/) (stations and the order each line calls at them), committed as `web/tube.json`; refresh it with `just tube` |
 | Admissions links | GOV.UK "apply for a [primary](https://www.gov.uk/apply-for-primary-school-place) / [secondary](https://www.gov.uk/apply-for-secondary-school-place) school place" pages, one per council |
 | Postcode coordinates | [postcodes.io](https://postcodes.io) (ONS Postcode Directory) |
 | Map tiles | © OpenStreetMap contributors |
@@ -95,11 +97,12 @@ Notes:
 - **Independent schools** are not in Ofsted's state-funded file. Most London independents are inspected by ISI. The app says which inspectorate applies and links to it.
 - **Not every school has a DfE profile.** The service has none for independent schools, nursery schools, pupil referral units or alternative provision, so those get no profile button. Its comparison covers secondary-age schools only.
 - **Report cards have no overall grade.** For report cards, the pin colour shows the school's weakest area; for older inspections it shows overall effectiveness. Detail views show every area.
+- **The Tube map is straight lines between stations**, so it shows what connects to what, not where the track runs. Where lines share a stretch their colours alternate. Trams and National Rail are not on it.
 - **There is no catchment map, on purpose.** England has no national catchment dataset, many London schools admit by distance (the cut-off changes every year), and councils publish zones in their own formats. A wrong boundary on a house-buying map is worse than none, so the app explains who sets each school's admissions and links to the council's application page instead.
 - **Homes for sale and to rent are not copied into the app.** UK property portals have no public listings API and their terms forbid scraping. The portal buttons open each site's own live search, centred on the school's postcode. Sold prices are open data, so those are shown in the app (Buy mode only). There is no open dataset of individual lettings, so Rent mode shows ONS borough-wide averages (not asking prices near the school) and the portal links. The City of London has no ONS rent figures. Medians leave out non-market transfers (repossessions, transfers to companies, etc.).
 - **Sold prices need the internet.** They are fetched when you open a school in Buy mode, so a slow or unavailable postcodes.io or Land Registry service shows an error with a retry button; everything else works offline once the page has loaded.
 
-Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right.
+Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right. Powered by TfL Open Data; contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.
 
 ## How it is built
 
@@ -112,6 +115,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `share.js`: building and reading share links.
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `boroughs.geojson`: borough boundaries and label points.
+  - `tube.js`, `tube.json`: the Tube map layer and its stations and lines.
   - `data/`: generated by the build, not committed.
 - `src/home_school/` (Python, build time only):
   - `build.py`: writes `web/data/`.
@@ -120,6 +124,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `rents.py`: finds the latest ONS rents workbook and reads the London boroughs from it.
   - `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
+- `scripts/build_tube.py`: builds `web/tube.json` from TfL.
 - `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.
 - `scripts/record_demo.py`: records the walkthrough in `docs/` (`just demo`).
 - `tests/`: `pytest` for the build, `node --test tests/js/*.test.mjs` for the browser modules.

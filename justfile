@@ -31,6 +31,10 @@ clean-cache:
 boroughs:
     uv run python scripts/build_boroughs.py
 
+# Rebuild the Tube map (web/tube.json) from Transport for London's open data
+tube:
+    uv run python scripts/build_tube.py
+
 # Re-record docs/demo.mp4 and docs/demo.gif (needs ffmpeg, Chrome and an internet connection)
 demo: _data
     uv run --with playwright python scripts/record_demo.py

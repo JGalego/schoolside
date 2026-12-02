@@ -2,6 +2,7 @@
 
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { buildShareUrl, parseShareHash } from './share.js';
+import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
 
 const LEVELS = {
@@ -58,7 +59,7 @@ const ICONS = {
 };
 
 const prefs = (() => {
-  const defaults = { colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy', showAll: false, showBoroughs: false };
+  const defaults = { colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy', showAll: false, showBoroughs: false, showTube: false };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem('home-school-prefs') || '{}') };
   } catch {
@@ -84,6 +85,7 @@ const state = {
   boroughFilter: null, // borough name the list is filtered to
   comparePicks: null, // URNs ticked for the DfE comparison; null means the first six
   rents: null, // borough rent figures (data/rents.json)
+  tube: null, // Tube, DLR, Elizabeth line and Overground (tube.json)
 };
 
 let db = null; // the school data and your list, all in the browser (see data.js)
@@ -182,7 +184,8 @@ mapToggles.onAdd = () => {
   const box = L.DomUtil.create('div', 'map-toggles');
   box.innerHTML = `
     <label class="map-toggle"><input type="checkbox" id="toggle-all" ${prefs.showAll ? 'checked' : ''}> Show all London schools</label>
-    <label class="map-toggle"><input type="checkbox" id="toggle-boroughs" ${prefs.showBoroughs ? 'checked' : ''}> London boroughs</label>`;
+    <label class="map-toggle"><input type="checkbox" id="toggle-boroughs" ${prefs.showBoroughs ? 'checked' : ''}> London boroughs</label>
+    <label class="map-toggle"><input type="checkbox" id="toggle-tube" ${prefs.showTube ? 'checked' : ''}> Tube map</label>`;
   L.DomEvent.disableClickPropagation(box);
   box.querySelector('#toggle-all').addEventListener('change', (e) => {
     prefs.showAll = e.target.checked;
@@ -190,6 +193,7 @@ mapToggles.onAdd = () => {
     showAllSchools(prefs.showAll);
   });
   box.querySelector('#toggle-boroughs').addEventListener('change', (e) => setBoroughs(e.target.checked));
+  box.querySelector('#toggle-tube').addEventListener('change', (e) => setTube(e.target.checked));
   return box;
 };
 mapToggles.addTo(map);
@@ -274,6 +278,7 @@ function renderLegend() {
       .map((l, i) => `<div class="li"><span class="swatch" style="background:${PRICE_COLOURS[i]};box-shadow:0 0 0 1px rgba(0,0,0,.25)"></span>${l}</div>`)
       .join('')}</div>`;
   }
+  if (tubeLayer && map.hasLayer(tubeLayer)) html += tubeLegend();
   legendEl.innerHTML = html;
 }
 
@@ -287,7 +292,7 @@ async function showAllSchools(on) {
   paintAllSchools();
   layers.all.addTo(map);
   layers.all.eachLayer((l) => l.bringToBack && l.bringToBack());
-  sendBoroughsToBack();
+  restackUnderlays();
   renderLegend();
 }
 
@@ -394,9 +399,12 @@ function restyleBoroughs() {
   renderLegend();
 }
 
-// Borough polygons share the canvas with the school and sale dots; keep them underneath so the dots stay clickable.
-function sendBoroughsToBack() {
-  if (boroughLayer && map.hasLayer(boroughLayer)) boroughLayer.eachLayer((l) => l.bringToBack());
+// Borough polygons and the Tube map share the canvas with the school and sale dots; keep them
+// underneath so the dots stay clickable. Bottom to top: boroughs, Tube lines, stations.
+function restackUnderlays() {
+  for (const group of [tubeStations, tubeLines, boroughLayer]) {
+    if (group && map.hasLayer(group)) group.eachLayer((l) => l.bringToBack());
+  }
 }
 
 function syncBoroughLabels() {
@@ -504,12 +512,79 @@ async function setBoroughs(on) {
     }
   }
   boroughLayer.addTo(map);
-  sendBoroughsToBack();
+  restackUnderlays();
   syncBoroughLabels();
   map.attributionControl.addAttribution(BOROUGH_ATTR);
   restyleBoroughs();
   ensureAllSchools(); // for the school counts in the tooltips
   loadRents();
+}
+
+// ---------------------------------------------------------------------------
+// Tube map: Underground, DLR, Elizabeth line and Overground (TfL open data)
+
+const TUBE_ATTR = 'Powered by TfL Open Data; contains OS data &copy; Crown copyright and database rights 2016 and Geomni UK Map data &copy; and database rights 2019';
+let tubeLayer = null;
+const tubeLines = L.layerGroup();
+const tubeStations = L.layerGroup();
+
+const stationRadius = () => (map.getZoom() <= 11 ? 2.5 : map.getZoom() <= 13 ? 4 : 5.5);
+map.on('zoomend', () => tubeStations.eachLayer((l) => l.setRadius(stationRadius())));
+
+function drawTube(data) {
+  for (const s of tubeSegments(data)) {
+    L.polyline(s.path, { renderer: canvas, color: s.colour, weight: 3.5, opacity: 0.9, lineCap: 'butt', dashArray: s.dashArray, interactive: false }).addTo(tubeLines);
+  }
+  for (const station of data.stations) {
+    const served = stationLines(data, station)
+      .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
+      .join('');
+    L.circleMarker([station.lat, station.lng], { renderer: canvas, radius: stationRadius(), weight: 1.5, color: '#18212d', fillColor: '#ffffff', fillOpacity: 1 })
+      .bindTooltip(`<strong>${esc(station.name)}</strong>${served}`, { direction: 'top', offset: [0, -4] })
+      .addTo(tubeStations);
+  }
+}
+
+function tubeLegend() {
+  return `<div class="legend tube-legend">${lineGroups(state.tube)
+    .map(([title, members]) => `<h5>${title}</h5><div class="cols">${members
+      .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
+      .join('')}</div>`)
+    .join('')}</div>`;
+}
+
+async function setTube(on) {
+  prefs.showTube = on;
+  savePrefs();
+  const box = document.getElementById('toggle-tube');
+  if (!on) {
+    if (tubeLayer) map.removeLayer(tubeLayer);
+    map.attributionControl.removeAttribution(TUBE_ATTR);
+    renderLegend();
+    return;
+  }
+  try {
+    if (!state.tube) {
+      const res = await fetch(new URL('tube.json', import.meta.url));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      state.tube = await res.json();
+    }
+  } catch (e) {
+    toast(`Could not load the Tube map: ${e.message}`);
+    prefs.showTube = false;
+    savePrefs();
+    if (box) box.checked = false;
+    return;
+  }
+  if (!prefs.showTube) return; // switched off again while loading
+  if (!tubeLayer) {
+    drawTube(state.tube);
+    tubeLayer = L.layerGroup([tubeLines, tubeStations]);
+  }
+  tubeLayer.addTo(map);
+  restackUnderlays();
+  map.attributionControl.addAttribution(TUBE_ATTR);
+  renderLegend();
 }
 
 async function loadRents() {
@@ -1554,3 +1629,4 @@ renderList();
 $('#empty').hidden = true;
 start();
 if (prefs.showBoroughs) setBoroughs(true);
+if (prefs.showTube) setTube(true);
