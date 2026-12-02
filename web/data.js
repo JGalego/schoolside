@@ -3,6 +3,7 @@
 
 import { recentSales, METRES_PER_MILE } from './homes.js';
 import { SchoolMatcher } from './matching.js';
+import { urnsFromCompareLink } from './profiles.js';
 import { Shortlist } from './store.js';
 
 const DATA_URL = new URL('data/', import.meta.url);
@@ -78,7 +79,14 @@ export class SchoolData {
   importText(text) {
     const results = [];
     const seen = new Set();
-    for (const raw of String(text).split(/\r?\n/)) {
+    // A comparison link names several schools: treat it as one "URN n" line for each.
+    const lines = String(text)
+      .split(/\r?\n/)
+      .flatMap((l) => {
+        const urns = urnsFromCompareLink(l);
+        return urns.length ? urns.map((u) => `URN ${u}`) : [l];
+      });
+    for (const raw of lines) {
       const line = raw.trim();
       if (!line || seen.has(line.toLowerCase())) continue;
       seen.add(line.toLowerCase());

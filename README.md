@@ -27,7 +27,8 @@ A static web app for house-hunting around London schools. There is no server: it
 3. **Read their Ofsted data**: the latest report card grades (November 2025 framework), the last graded inspection under the previous framework, ungraded inspections, safeguarding and any category of concern.
 4. **Look at homes nearby**: switch between **Buy** and **Rent**, then one click opens Rightmove, Zoopla or OnTheMarket listings around the school with your radius, bedroom and price (or monthly rent) filters. When buying, recent sold prices from HM Land Registry are mapped and listed in the app. When renting, the school's borough shows ONS average rents by number of bedrooms and property type (with year-on-year change and your budget), and the map shades every borough by its average rent.
 5. **Admissions**: who sets a school's admission rules (the council, or the school or trust), whether it is selective, faith-based or single-sex, and links to GOV.UK's application page for the school's council.
-6. **London boroughs**: an optional map layer with borough boundaries and names. Click a borough for its school counts and admissions links, or to filter your list to it.
+6. **DfE school profiles**: each school links to its page on [Find and compare school and college profiles](https://find-compare-schools-colleges.service.gov.uk/) (beta), and one click compares up to six of your secondary schools side by side there. Pasting a profile or comparison link into the list box adds those schools.
+7. **London boroughs**: an optional map layer with borough boundaries and names. Click a borough for its school counts and admissions links, or to filter your list to it.
 
 ## How it works
 
@@ -81,6 +82,7 @@ All of these are free and open, and none need an API key.
 | --- | --- |
 | Schools, addresses, locations | DfE [Get Information about Schools](https://get-information-schools.service.gov.uk/) daily extract |
 | Inspection outcomes | Ofsted [monthly management information](https://www.gov.uk/government/statistical-data-sets/monthly-management-information-ofsteds-school-inspections-outcomes) (state-funded schools; the newest "latest inspections" file is found through the GOV.UK content API) |
+| School profiles and comparisons (links only) | DfE [Find and compare school and college profiles](https://find-compare-schools-colleges.service.gov.uk/) (beta) |
 | Sold prices | HM Land Registry [Price Paid Data](https://landregistry.data.gov.uk/app/ppd), queried live through its SPARQL endpoint |
 | Average rents by borough | ONS [Price Index of Private Rents](https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics) (monthly; the newest release is found through ONS's JSON view of the dataset page) |
 | Borough boundaries | ONS Open Geography Portal, Local Authority Districts (May 2025, generalised to 20 m), committed as `web/boroughs.geojson` |
@@ -91,6 +93,7 @@ All of these are free and open, and none need an API key.
 Notes:
 
 - **Independent schools** are not in Ofsted's state-funded file. Most London independents are inspected by ISI. The app says which inspectorate applies and links to it.
+- **Not every school has a DfE profile.** The service has none for independent schools, nursery schools, pupil referral units or alternative provision, so those get no profile button. Its comparison covers secondary-age schools only.
 - **Report cards have no overall grade.** For report cards, the pin colour shows the school's weakest area; for older inspections it shows overall effectiveness. Detail views show every area.
 - **There is no catchment map, on purpose.** England has no national catchment dataset, many London schools admit by distance (the cut-off changes every year), and councils publish zones in their own formats. A wrong boundary on a house-buying map is worse than none, so the app explains who sets each school's admissions and links to the council's application page instead.
 - **Homes for sale and to rent are not copied into the app.** UK property portals have no public listings API and their terms forbid scraping. The portal buttons open each site's own live search, centred on the school's postcode. Sold prices are open data, so those are shown in the app (Buy mode only). There is no open dataset of individual lettings, so Rent mode shows ONS borough-wide averages (not asking prices near the school) and the portal links. The City of London has no ONS rent figures. Medians leave out non-market transfers (repossessions, transfers to companies, etc.).
@@ -107,6 +110,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `homes.js`: sold prices from postcodes.io and the Land Registry.
   - `store.js`: your list in `localStorage`.
   - `share.js`: building and reading share links.
+  - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `boroughs.geojson`: borough boundaries and label points.
   - `data/`: generated by the build, not committed.
 - `src/home_school/` (Python, build time only):

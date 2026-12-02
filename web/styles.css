@@ -196,6 +196,11 @@ input:disabled { background: var(--line-2); }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .address { margin-top: 6px; color: var(--ink-2); font-size: 13px; }
 .links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.compare { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.compare[hidden] { display: none; }
+.compare details { flex-basis: 100%; font-size: 13px; }
+.compare summary { cursor: pointer; }
+.compare label { display: block; padding: 3px 0; }
 .section { padding: 16px 18px; border-bottom: 1px solid var(--line); }
 .section h3 { font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .section h4 { font-size: 13px; color: var(--ink-2); margin: 14px 0 8px; }

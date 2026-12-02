@@ -2,6 +2,7 @@
 
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { buildShareUrl, parseShareHash } from './share.js';
+import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
 
 const LEVELS = {
   5: { colour: '#0d7a4e', label: 'Exceptional / Outstanding' },
@@ -81,6 +82,7 @@ const state = {
   allSchools: null,
   boroughs: null, // GeoJSON of the London boroughs
   boroughFilter: null, // borough name the list is filtered to
+  comparePicks: null, // URNs ticked for the DfE comparison; null means the first six
   rents: null, // borough rent figures (data/rents.json)
 };
 
@@ -632,8 +634,41 @@ function renderList() {
       `<li class="muted small missing-note">${state.missing.length} saved school(s) no longer appear as open London schools in the register (URN ${state.missing.map(esc).join(', ')}).</li>`,
     );
   }
+  renderCompare(shown);
   document.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.colour === prefs.colourBy)));
 }
+
+// A link to DfE's side-by-side comparison of the secondary schools on show. With more than the
+// service takes, tick boxes say which ones go in.
+function renderCompare(shown) {
+  const box = $('#compare');
+  const candidates = shown.filter(([s]) => canCompare(s));
+  box.hidden = candidates.length < COMPARE_MIN;
+  if (box.hidden) return;
+  const urns = compareSelection(candidates.map(([s]) => s), state.comparePicks);
+  const url = compareUrl(urns);
+  const label = url ? `Compare ${urns.length} secondary schools` : `Tick at least ${COMPARE_MIN} schools`;
+  const open = box.querySelector('details')?.open;
+  const picker = candidates.length > COMPARE_MAX
+    ? `<details ${open ? 'open' : ''}><summary>Choose which (up to ${COMPARE_MAX} of ${candidates.length})</summary>
+        ${candidates
+          .map(([s, i]) => {
+            const on = urns.includes(s.urn);
+            return `<label><input type="checkbox" value="${s.urn}" ${on ? 'checked' : ''} ${!on && urns.length >= COMPARE_MAX ? 'disabled' : ''}> ${i + 1}. ${esc(s.name)}</label>`;
+          })
+          .join('')}
+      </details>`
+    : '';
+  box.innerHTML = `${url ? link(url, label) : `<button class="btn small" type="button" disabled>${label}</button>`}
+    <span class="muted small">on DfE school profiles (beta)</span>${picker}`;
+}
+
+$('#compare').addEventListener('change', (e) => {
+  const boxes = [...$('#compare').querySelectorAll('input[type="checkbox"]')];
+  state.comparePicks = new Set(boxes.filter((b) => b.checked).map((b) => Number(b.value)));
+  renderList();
+  $(`#compare input[value="${e.target.value}"]`)?.focus();
+});
 
 $('#filter-bar').addEventListener('click', (e) => {
   if (e.target.closest('button')) setBoroughFilter(null);
@@ -1104,6 +1139,7 @@ function renderDetail(s) {
       <div class="links">
         ${link(s.ofsted?.report_url, s.ofsted?.inspectorate === 'ISI' ? 'ISI' : 'Ofsted reports')}
         ${link(s.website, 'Website')}
+        ${link(s.links.profile, 'School profile')}
         ${link(s.links.performance, 'Performance')}
         ${link(s.links.gias, 'DfE record')}
       </div>

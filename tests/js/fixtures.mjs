@@ -34,7 +34,7 @@ export function makeSchool(urn, name, { la = 'Camden', postcode = 'NW3 1AA', lat
     lng,
     ofsted: null,
     admission: { kind: 'council', summary: '', points: [], apply: [], council: la },
-    links: { gias: `https://example.test/${urn}`, performance: `https://example.test/p/${urn}` },
+    links: { gias: `https://example.test/${urn}`, performance: `https://example.test/p/${urn}`, profile: `https://example.test/s/${urn}` },
     ...extra,
   };
 }

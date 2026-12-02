@@ -30,6 +30,16 @@ def test_school_record_has_everything_the_page_shows(schools):
     assert rec["ofsted"] is not None
 
 
+@pytest.mark.parametrize(
+    ("school_type", "has_profile"),
+    [("Community school", True), ("Further education", True), ("Other independent school", False), ("Pupil referral unit", False)],
+)
+def test_profile_link_only_where_the_service_has_a_page(schools, school_type, has_profile):
+    rec = build.school_record({**schools[0], "type": school_type}, None)
+    expected = f"https://find-compare-schools-colleges.service.gov.uk/school/{rec['urn']}" if has_profile else None
+    assert rec["links"]["profile"] == expected
+
+
 def test_payload_is_json_with_meta(schools):
     data = Datasets(None, None)
     data.gias_date, data.ofsted_as_at = "2026-11-30", "31 October 2026"

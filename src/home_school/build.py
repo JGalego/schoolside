@@ -17,7 +17,16 @@ from pathlib import Path
 import httpx
 
 from .admissions import admissions_info
-from .config import DATA_DIR, GIAS_SCHOOL_URL, OFSTED_DATASET_PAGE, PERFORMANCE_URL, USER_AGENT, WEB_DIR
+from .config import (
+    DATA_DIR,
+    GIAS_SCHOOL_URL,
+    NO_PROFILE_TYPES,
+    OFSTED_DATASET_PAGE,
+    PERFORMANCE_URL,
+    PROFILE_URL,
+    USER_AGENT,
+    WEB_DIR,
+)
 from .datasets import Datasets
 from .rents import Rents
 
@@ -28,6 +37,7 @@ RENTS_JSON = "rents.json"
 def school_record(school: dict, ofsted_summary: dict | None) -> dict:
     """Everything the page shows about one school."""
     urn = school["urn"]
+    has_profile = school.get("type") not in NO_PROFILE_TYPES
     return {
         **school,
         "ofsted": ofsted_summary,
@@ -35,6 +45,7 @@ def school_record(school: dict, ofsted_summary: dict | None) -> dict:
         "links": {
             "gias": GIAS_SCHOOL_URL.format(urn=urn),
             "performance": PERFORMANCE_URL.format(urn=urn),
+            "profile": PROFILE_URL.format(urn=urn) if has_profile else None,
         },
     }
 

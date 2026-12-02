@@ -33,6 +33,20 @@ OFSTED_STATE_REPORT_URL = "https://reports.ofsted.gov.uk/provider/21/{urn}"
 OFSTED_SEARCH_URL = "https://reports.ofsted.gov.uk/search?q={urn}"
 PERFORMANCE_URL = "https://www.compare-school-performance.service.gov.uk/school/{urn}"
 
+# DfE's newer "Find and compare school and college profiles" service (beta). A school's page
+# redirects from just its URN. The service has no page for these types (checked December 2026
+# by requesting a sample of London URNs of every type).
+PROFILE_URL = "https://find-compare-schools-colleges.service.gov.uk/school/{urn}"
+NO_PROFILE_TYPES = frozenset({
+    "Other independent school",
+    "Other independent special school",
+    "Local authority nursery school",
+    "Pupil referral unit",
+    "Free schools alternative provision",
+    "Academy alternative provision converter",
+    "Academy alternative provision sponsor led",
+})
+
 # ONS Price Index of Private Rents: average monthly rent by London borough (open data, OGL v3.0).
 ONS_BASE = "https://www.ons.gov.uk"
 PIPR_LANDING = "/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics"
