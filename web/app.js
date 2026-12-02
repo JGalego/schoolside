@@ -57,10 +57,23 @@ function radiusLabel(r) {
 const ICONS = {
   close: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg>',
   ext: '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" style="fill:currentColor"><path d="M11 3h6v6h-1.5V5.56l-6.47 6.47-1.06-1.06 6.47-6.47H11V3ZM4 5.5C4 4.67 4.67 4 5.5 4H9v1.5H5.5v9h9V11H16v3.5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z"/></svg>',
+  layers: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m10 3 7 3.8-7 3.8-7-3.8L10 3Z"/><path d="m3 10.4 7 3.8 7-3.8"/><path d="m3 14 7 3.8 7-3.8" opacity=".5"/></svg>',
+  globe: '<svg class="logo" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.2 2 3.3 4.4 3.3 7.2s-1.1 5.2-3.3 7.2c-2.2-2-3.3-4.4-3.3-7.2S7.8 4.8 10 2.8Z"/></svg>',
 };
+/**
+ * The icon of a service that a link goes to (the files in logos/ are each site's own favicon).
+ * Decorative: the link's text already names the service.
+ */
+const logo = (name) => `<img class="logo" src="logos/${name}.png" alt="" width="16" height="16">`;
 
 const prefs = (() => {
-  const defaults = { colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy', showAll: false, showBoroughs: false, showTube: false, ...COMMUTE_DEFAULTS };
+  const defaults = {
+    colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy',
+    showAll: false, showBoroughs: false, showRents: false, showTube: false, // map layers
+    keyOpen: null, // the map key: null means open on a wide screen, shut on a narrow one
+    sections: {}, // which parts of a school's page are open, once the user has chosen
+    ...COMMUTE_DEFAULTS,
+  };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem('home-school-prefs') || '{}') };
   } catch {
@@ -87,6 +100,7 @@ const state = {
   comparePicks: null, // URNs ticked for the DfE comparison; null means the first six
   rents: null, // borough rent figures (data/rents.json)
   tube: null, // Tube, DLR, Elizabeth line and Overground (tube.json)
+  keyLinesOpen: false, // the list of Tube lines in the map key
 };
 
 let db = null; // the school data and your list, all in the browser (see data.js)
@@ -173,33 +187,95 @@ const saleMarkers = new Map();
 map.createPane('boroughLabels');
 Object.assign(map.getPane('boroughLabels').style, { zIndex: 450, pointerEvents: 'none' });
 
+// The page has many things it could draw. To keep the map readable there is one Layers menu
+// (everything optional is off until asked for) and one key that lists only what is on show.
+const LAYERS = [
+  ['all', 'showAll', 'Every London school'],
+  ['boroughs', 'showBoroughs', 'Borough boundaries'],
+  ['rents', 'showRents', 'Average rents by borough'],
+  ['tube', 'showTube', 'Tube and rail lines'],
+];
+
+const layersControl = L.control({ position: 'topleft' });
+layersControl.onAdd = () => {
+  const box = L.DomUtil.create('details', 'map-layers');
+  box.innerHTML = `<summary class="map-btn">${ICONS.layers}Layers<span class="count" id="layers-count" hidden></span></summary>
+    <div class="map-menu">${LAYERS.map(([id, key, label]) => `<label><input type="checkbox" id="toggle-${id}" data-layer="${key}"> ${label}</label>`).join('')}</div>`;
+  L.DomEvent.disableClickPropagation(box);
+  L.DomEvent.disableScrollPropagation(box);
+  box.addEventListener('change', (e) => setLayer(e.target.dataset.layer, e.target.checked));
+  // Shut the menu on a click anywhere else, or on Escape.
+  document.addEventListener('pointerdown', (e) => {
+    if (!box.contains(e.target)) box.open = false;
+  }, true);
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !box.open) return;
+    box.open = false;
+    box.querySelector('summary').focus();
+  });
+  return box;
+};
+layersControl.addTo(map);
+
+function setLayer(key, on) {
+  prefs[key] = on;
+  savePrefs();
+  syncLayerBoxes();
+  if (key === 'showAll') showAllSchools(on);
+  else if (key === 'showTube') syncTube();
+  else syncBoroughs();
+}
+
+/** Make the menu's tick boxes, and the count on its button, match the saved choices. */
+function syncLayerBoxes() {
+  for (const [id, key] of LAYERS) {
+    const box = document.getElementById(`toggle-${id}`);
+    if (box) box.checked = Boolean(prefs[key]);
+  }
+  const on = LAYERS.filter(([, key]) => prefs[key]).length;
+  const count = document.getElementById('layers-count');
+  count.textContent = on;
+  count.hidden = !on;
+}
+
+const NARROW = window.matchMedia('(max-width: 860px)');
+const keyOpen = () => prefs.keyOpen ?? !NARROW.matches;
+
 let legendEl;
 const legend = L.control({ position: 'bottomright' });
 legend.onAdd = () => {
-  legendEl = L.DomUtil.create('div');
+  legendEl = L.DomUtil.create('div', 'key');
   L.DomEvent.disableClickPropagation(legendEl);
+  L.DomEvent.disableScrollPropagation(legendEl);
+  legendEl.addEventListener('click', (e) => {
+    if (e.target.closest('.key-head')) {
+      prefs.keyOpen = !keyOpen();
+      savePrefs();
+      renderLegend();
+      legendEl.querySelector('.key-head').focus();
+      return;
+    }
+    const colour = e.target.closest('[data-colour]')?.dataset.colour;
+    if (colour && colour !== prefs.colourBy) setColourBy(colour);
+  });
+  // "toggle" does not bubble, hence the capture.
+  legendEl.addEventListener('toggle', (e) => {
+    if (e.target.matches('.key-lines')) state.keyLinesOpen = e.target.open;
+  }, true);
   return legendEl;
 };
 legend.addTo(map);
 
-const mapToggles = L.control({ position: 'topleft' });
-mapToggles.onAdd = () => {
-  const box = L.DomUtil.create('div', 'map-toggles');
-  box.innerHTML = `
-    <label class="map-toggle"><input type="checkbox" id="toggle-all" ${prefs.showAll ? 'checked' : ''}> Show all London schools</label>
-    <label class="map-toggle"><input type="checkbox" id="toggle-boroughs" ${prefs.showBoroughs ? 'checked' : ''}> London boroughs</label>
-    <label class="map-toggle"><input type="checkbox" id="toggle-tube" ${prefs.showTube ? 'checked' : ''}> Tube map</label>`;
-  L.DomEvent.disableClickPropagation(box);
-  box.querySelector('#toggle-all').addEventListener('change', (e) => {
-    prefs.showAll = e.target.checked;
-    savePrefs();
-    showAllSchools(prefs.showAll);
-  });
-  box.querySelector('#toggle-boroughs').addEventListener('change', (e) => setBoroughs(e.target.checked));
-  box.querySelector('#toggle-tube').addEventListener('change', (e) => setTube(e.target.checked));
-  return box;
-};
-mapToggles.addTo(map);
+// The map's own credit line stays short; the full statements are under "About the data".
+map.attributionControl.setPrefix('<a href="#about" data-about>About the data</a> · <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+map.attributionControl.getContainer().addEventListener('click', (e) => {
+  if (!e.target.closest('[data-about]')) return;
+  e.preventDefault();
+  const about = $('#about');
+  about.open = true;
+  about.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  about.querySelector('summary').focus({ preventScroll: true });
+});
 
 function colourFor(s) {
   if (prefs.colourBy === 'phase') return PHASES[s.phase_group] || PHASES.Other;
@@ -246,43 +322,55 @@ function fitAll() {
   else map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 14 });
 }
 
+/** A five-colour scale with its four break points, e.g. sold prices or borough rents. */
+function rampHtml(title, sub, breaks, fmt) {
+  return `<section><h5>${title}${sub ? ` <span>${sub}</span>` : ''}</h5>
+    <div class="ramp" aria-hidden="true">${PRICE_COLOURS.map((c) => `<i style="background:${c}"></i>`).join('')}</div>
+    <div class="ramp-ticks">${breaks.map((b) => `<span>${fmt(b)}</span>`).join('')}</div></section>`;
+}
+
+/** The map key: one card that holds only what is on the map right now. */
 function renderLegend() {
   if (!legendEl) return;
-  let html = '';
-  if (prefs.colourBy === 'ofsted') {
-    html += `<div class="legend"><h5 title="Report cards have no overall grade, so their pins show the weakest area">Ofsted</h5>${[5, 4, 3, 2, 1, 0]
-      .map((l) => `<div class="li"><span class="swatch" style="background:${LEVELS[l].colour}"></span>${LEVELS[l].label}</div>`)
-      .join('')}</div>`;
-  } else {
+  const parts = [];
+  if (state.schools.length || map.hasLayer(layers.all)) {
+    const ofsted = prefs.colourBy === 'ofsted';
     const used = new Set([...state.schools.map((s) => s.phase_group), ...(prefs.showAll ? Object.keys(PHASES) : [])]);
-    html += `<div class="legend"><h5>Phase</h5>${Object.entries(PHASES)
-      .filter(([p]) => used.has(p))
-      .map(([p, c]) => `<div class="li"><span class="swatch" style="background:${c}"></span>${p}</div>`)
-      .join('')}</div>`;
+    const rows = ofsted
+      ? [5, 4, 3, 2, 1, 0].map((l) => [LEVELS[l].colour, LEVELS[l].label])
+      : Object.entries(PHASES).filter(([p]) => used.has(p)).map(([p, c]) => [c, p]);
+    const seg = [['ofsted', 'Ofsted'], ['phase', 'Phase']]
+      .map(([k, t]) => `<button type="button" class="seg-btn" data-colour="${k}" aria-pressed="${prefs.colourBy === k}">${t}</button>`)
+      .join('');
+    parts.push(`<section>
+      <div class="key-title"><h5 ${ofsted ? 'title="Report cards have no overall grade, so their pins show the weakest area"' : ''}>Schools by</h5><div class="seg" role="group" aria-label="Colour schools by">${seg}</div></div>
+      ${rows.map(([c, t]) => `<div class="li"><span class="swatch" style="background:${c}"></span>${t}</div>`).join('')}</section>`);
   }
   const breaks = state.priceBreaks;
   if (state.selected && breaks && state.sales?.status === 'ready' && state.sales.data.sales.length) {
-    const labels = [
-      `under ${shortPrice(breaks[0])}`,
-      `${shortPrice(breaks[0])} – ${shortPrice(breaks[1])}`,
-      `${shortPrice(breaks[1])} – ${shortPrice(breaks[2])}`,
-      `${shortPrice(breaks[2])} – ${shortPrice(breaks[3])}`,
-      `${shortPrice(breaks[3])} and over`,
-    ];
-    html += `<div class="legend"><h5>Sold price</h5>${labels
-      .map((t, i) => `<div class="li"><span class="swatch" style="background:${PRICE_COLOURS[i]};box-shadow:0 0 0 1px rgba(0,0,0,.25)"></span>${t}</div>`)
-      .join('')}</div>`;
+    parts.push(rampHtml('Sold price', '', breaks, shortPrice));
   }
   const rb = rentShading() && boroughLayer && map.hasLayer(boroughLayer) ? rentBreaks() : null;
-  if (rb) {
-    const m = (v) => gbp.format(v);
-    const labels = [`under ${m(rb[0])}`, `${m(rb[0])} – ${m(rb[1])}`, `${m(rb[1])} – ${m(rb[2])}`, `${m(rb[2])} – ${m(rb[3])}`, `${m(rb[3])} and over`];
-    html += `<div class="legend"><h5>Average rent pcm<br><span class="muted" style="text-transform:none;letter-spacing:0">${esc(bedLabel())}, by borough</span></h5>${labels
-      .map((l, i) => `<div class="li"><span class="swatch" style="background:${PRICE_COLOURS[i]};box-shadow:0 0 0 1px rgba(0,0,0,.25)"></span>${l}</div>`)
-      .join('')}</div>`;
-  }
-  if (tubeLayer && map.hasLayer(tubeLayer)) html += tubeLegend();
-  legendEl.innerHTML = html;
+  if (rb) parts.push(rampHtml('Average rent a month', esc(bedLabel()), rb, (v) => gbp.format(v)));
+  if (tubeLayer && map.hasLayer(tubeLayer)) parts.push(tubeLegend());
+  legendEl.hidden = !parts.length;
+  const open = keyOpen();
+  legendEl.innerHTML = parts.length
+    ? `<button type="button" class="map-btn key-head" aria-expanded="${open}">Key</button>${open ? `<div class="key-body">${parts.join('')}</div>` : ''}`
+    : '';
+}
+
+function setColourBy(colour) {
+  prefs.colourBy = colour;
+  savePrefs();
+  renderList();
+  renderMarkers();
+  paintAllSchools();
+  renderLegend();
+  const s = selectedSchool();
+  const pin = $('#detail-view .pin-num');
+  if (s && pin) pin.style.setProperty('--pin', colourFor(s));
+  legendEl.querySelector(`[data-colour="${colour}"]`)?.focus(); // the key was redrawn under the pointer
 }
 
 async function showAllSchools(on) {
@@ -356,12 +444,15 @@ function ofstedChip(s, withDate = true) {
 // ---------------------------------------------------------------------------
 // Boroughs (ONS boundaries) and borough-level rents (ONS Price Index of Private Rents)
 
-const BOROUGH_ATTR = 'Boroughs: ONS, Open Government Licence v3.0; contains OS data &copy; Crown copyright and database right 2025';
+const BOROUGH_ATTR = 'Boroughs: ONS, OS data &copy; Crown copyright';
 let boroughLayer = null;
 const boroughLabels = L.layerGroup();
 
 const selectedSchool = () => state.schools.find((x) => x.urn === state.selected);
-const rentShading = () => prefs.mode === 'rent' && state.rents?.state === 'ready';
+const boroughsWanted = () => prefs.showBoroughs || prefs.showRents;
+const rentShading = () => prefs.showRents && state.rents?.state === 'ready';
+// Shading is for comparing boroughs; close in, it fades so the streets stay readable.
+const rentOpacity = () => (map.getZoom() <= 12 ? 0.28 : map.getZoom() === 13 ? 0.2 : 0.1);
 // GOV.UK's slug for a council, e.g. "Barking and Dagenham" -> "barking-and-dagenham".
 const councilSlug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -387,18 +478,23 @@ function boroughStyle(feature) {
     const i = breaks.findIndex((b) => rent < b);
     fill = PRICE_COLOURS[i === -1 ? 4 : i];
   }
+  const outline = prefs.showBoroughs; // with rents alone, a thin white edge just separates the shades
   return {
-    color: focus ? '#1f3a5f' : '#3f4d66',
-    weight: focus ? 3 : 1.8,
-    dashArray: focus ? null : '7 5',
-    fill: true,
+    color: focus ? '#1f3a5f' : outline ? '#55627a' : '#ffffff',
+    weight: focus ? 2.5 : outline ? 1.3 : 1,
+    dashArray: focus || !outline ? null : '5 4',
+    fill: true, // even when clear, so the whole borough answers to the pointer
     fillColor: fill || '#5d6b82',
-    fillOpacity: fill ? 0.42 : 0,
+    fillOpacity: fill ? rentOpacity() : 0,
   };
 }
 
-function restyleBoroughs() {
+function paintBoroughs() {
   boroughLayer?.eachLayer((l) => l.setStyle(boroughStyle(l.feature)));
+}
+
+function restyleBoroughs() {
+  paintBoroughs();
   renderLegend();
 }
 
@@ -412,10 +508,13 @@ function restackUnderlays() {
 
 function syncBoroughLabels() {
   const z = map.getZoom();
-  if (prefs.showBoroughs && boroughLayer && z >= 10 && z <= 13) boroughLabels.addTo(map);
+  if (boroughsWanted() && boroughLayer && z >= 10 && z <= 13) boroughLabels.addTo(map);
   else map.removeLayer(boroughLabels);
 }
-map.on('zoomend', syncBoroughLabels);
+map.on('zoomend', () => {
+  syncBoroughLabels();
+  if (rentShading()) paintBoroughs(); // the shading's strength depends on the zoom
+});
 
 function boroughTooltip(name) {
   const mine = state.schools.filter((s) => s.la === name).length;
@@ -465,12 +564,9 @@ function setBoroughFilter(name) {
   restyleBoroughs();
 }
 
-async function setBoroughs(on) {
-  prefs.showBoroughs = on;
-  savePrefs();
-  const box = document.getElementById('toggle-boroughs');
-  if (box) box.checked = on;
-  if (!on) {
+/** Show or hide the borough layer to match the two choices that use it: boundaries and rents. */
+async function syncBoroughs() {
+  if (!boroughsWanted()) {
     if (boroughLayer) map.removeLayer(boroughLayer);
     syncBoroughLabels();
     map.attributionControl.removeAttribution(BOROUGH_ATTR);
@@ -486,11 +582,12 @@ async function setBoroughs(on) {
   } catch (e) {
     toast(`Could not load the borough boundaries: ${e.message}`);
     prefs.showBoroughs = false;
+    prefs.showRents = false;
     savePrefs();
-    if (box) box.checked = false;
+    syncLayerBoxes();
     return;
   }
-  if (!prefs.showBoroughs) return; // switched off again while loading
+  if (!boroughsWanted()) return; // switched off again while loading
   if (!boroughLayer) {
     boroughLayer = L.geoJSON(state.boroughs, {
       renderer: canvas,
@@ -499,7 +596,7 @@ async function setBoroughs(on) {
         const name = feature.properties.name;
         layer.bindTooltip(() => boroughTooltip(name), { sticky: true, direction: 'top' });
         layer.bindPopup(() => boroughPopup(name, layer));
-        layer.on('mouseover', () => layer.setStyle({ weight: 2.4, fillOpacity: Math.max(layer.options.fillOpacity, 0.1) }));
+        layer.on('mouseover', () => layer.setStyle({ weight: 2, fillOpacity: Math.max(layer.options.fillOpacity, 0.08) }));
         layer.on('mouseout', () => layer.setStyle(boroughStyle(feature)));
       },
     });
@@ -520,47 +617,59 @@ async function setBoroughs(on) {
   map.attributionControl.addAttribution(BOROUGH_ATTR);
   restyleBoroughs();
   ensureAllSchools(); // for the school counts in the tooltips
-  loadRents();
+  if (prefs.showRents) loadRents();
 }
 
 // ---------------------------------------------------------------------------
 // Tube map: Underground, DLR, Elizabeth line and Overground (TfL open data)
 
-const TUBE_ATTR = 'Powered by TfL Open Data; contains OS data &copy; Crown copyright and database rights 2016 and Geomni UK Map data &copy; and database rights 2019';
+const TUBE_ATTR = 'Powered by TfL Open Data';
 let tubeLayer = null;
 const tubeLines = L.layerGroup();
 const tubeStations = L.layerGroup();
 
-const stationRadius = () => (map.getZoom() <= 11 ? 2.5 : map.getZoom() <= 13 ? 4 : 5.5);
-map.on('zoomend', () => tubeStations.eachLayer((l) => l.setRadius(stationRadius())));
+// Zoomed out, the network is a faint guide under the schools; it gains weight on the way in.
+function tubeScale() {
+  const z = map.getZoom();
+  if (z <= 10) return { line: 1.8, radius: 1.4, ring: 0.6 };
+  if (z === 11) return { line: 2.4, radius: 2, ring: 0.9 };
+  if (z <= 13) return { line: 3, radius: 3.4, ring: 1.2 };
+  return { line: 3.5, radius: 5, ring: 1.5 };
+}
+function scaleTube() {
+  if (!tubeLayer || !map.hasLayer(tubeLayer)) return;
+  const { line, radius, ring } = tubeScale();
+  tubeLines.eachLayer((l) => l.setStyle({ weight: line }));
+  tubeStations.eachLayer((l) => l.setStyle({ radius, weight: ring }));
+}
+map.on('zoomend', scaleTube);
 
 function drawTube(data) {
   for (const s of tubeSegments(data)) {
-    L.polyline(s.path, { renderer: canvas, color: s.colour, weight: 3.5, opacity: 0.9, lineCap: 'butt', dashArray: s.dashArray, interactive: false }).addTo(tubeLines);
+    L.polyline(s.path, { renderer: canvas, color: s.colour, weight: 3, opacity: 0.85, lineCap: 'butt', dashArray: s.dashArray, interactive: false }).addTo(tubeLines);
   }
   for (const station of data.stations) {
     const served = stationLines(data, station)
       .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
       .join('');
-    L.circleMarker([station.lat, station.lng], { renderer: canvas, radius: stationRadius(), weight: 1.5, color: '#18212d', fillColor: '#ffffff', fillOpacity: 1 })
+    L.circleMarker([station.lat, station.lng], { renderer: canvas, radius: 3.4, weight: 1.2, color: '#2b3442', fillColor: '#ffffff', fillOpacity: 1 })
       .bindTooltip(`<strong>${esc(station.name)}</strong>${served}`, { direction: 'top', offset: [0, -4] })
       .addTo(tubeStations);
   }
 }
 
+// Nineteen lines would swamp the key, and each station already names its lines when pointed at,
+// so the list stays folded until asked for.
 function tubeLegend() {
-  return `<div class="legend tube-legend">${lineGroups(state.tube)
+  return `<details class="key-lines" ${state.keyLinesOpen ? 'open' : ''}><summary>Tube and rail lines</summary>${lineGroups(state.tube)
     .map(([title, members]) => `<h5>${title}</h5><div class="cols">${members
       .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
       .join('')}</div>`)
-    .join('')}</div>`;
+    .join('')}</details>`;
 }
 
-async function setTube(on) {
-  prefs.showTube = on;
-  savePrefs();
-  const box = document.getElementById('toggle-tube');
-  if (!on) {
+async function syncTube() {
+  if (!prefs.showTube) {
     if (tubeLayer) map.removeLayer(tubeLayer);
     map.attributionControl.removeAttribution(TUBE_ATTR);
     renderLegend();
@@ -576,7 +685,7 @@ async function setTube(on) {
     toast(`Could not load the Tube map: ${e.message}`);
     prefs.showTube = false;
     savePrefs();
-    if (box) box.checked = false;
+    syncLayerBoxes();
     return;
   }
   if (!prefs.showTube) return; // switched off again while loading
@@ -585,6 +694,7 @@ async function setTube(on) {
     tubeLayer = L.layerGroup([tubeLines, tubeStations]);
   }
   tubeLayer.addTo(map);
+  scaleTube();
   restackUnderlays();
   map.attributionControl.addAttribution(TUBE_ATTR);
   renderLegend();
@@ -651,7 +761,13 @@ function renderRentPanel(s) {
     </table>
     ${vsLondon != null ? `<p class="note" style="margin-top:8px">${esc(s.la)} is ${Math.abs(vsLondon)}% ${vsLondon >= 0 ? 'above' : 'below'} the London average (${gbp.format(london)} pcm).</p>` : ''}
     ${types ? `<p class="note">By type: ${esc(types)}</p>` : ''}
-    <p class="note">ONS Price Index of Private Rents, ${esc(monthYear(`${r.month}-01`))}: mean monthly rent across private lettings in ${esc(s.la)}, new and existing tenancies. These are borough-wide averages, not asking prices near the school: use the portal buttons for live listings. The map shades each borough by its average.</p>`;
+    <p><button class="btn small" type="button" id="rent-map" aria-pressed="${Boolean(prefs.showRents)}">${prefs.showRents ? 'Hide rents on the map' : 'Compare boroughs on the map'}</button></p>
+    <p class="note">ONS Price Index of Private Rents, ${esc(monthYear(`${r.month}-01`))}: mean monthly rent across private lettings in ${esc(s.la)}, new and existing tenancies. These are borough-wide averages, not asking prices near the school: use the portal buttons for live listings.</p>`;
+  $('#rent-map').addEventListener('click', () => {
+    setLayer('showRents', !prefs.showRents);
+    renderRentPanel(s);
+    $('#rent-map')?.focus();
+  });
 }
 
 function admissionHtml(s) {
@@ -661,14 +777,14 @@ function admissionHtml(s) {
   const points = a.points.length ? `<ul class="points">${a.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : '';
   const apply = a.apply.length
     ? `<div class="portals wide">${a.apply
-        .map((x) => `<a class="btn portal" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}<small>GOV.UK · ${esc(a.council)} ${ICONS.ext}</small></a>`)
+        .map((x) => `<a class="btn portal" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}<small>${logo('govuk')}GOV.UK · ${esc(a.council)} ${ICONS.ext}</small></a>`)
         .join('')}</div>
       <p class="note">You apply through the council where you live, which may not be ${esc(a.council)}. These links go to ${esc(a.council)}'s page on GOV.UK, which leads to the council's own application.</p>`
     : '';
   const catchment = local
     ? `<p class="note">There is no national catchment map. Many London schools rank applicants by distance from the school gate, and the cut-off changes every year, so ask the school or council for recent "last distance offered" figures before relying on an address. The dashed circle on the map is straight-line distance only.</p>`
     : '';
-  return `<h3>Admissions</h3><p class="admission-summary">${esc(a.summary)}</p>${points}${apply}${catchment}`;
+  return `<p class="admission-summary">${esc(a.summary)}</p>${points}${apply}${catchment}`;
 }
 
 function ages(s) {
@@ -680,8 +796,12 @@ function renderList() {
   $('#count').textContent = state.schools.length ? `(${state.schools.length})` : '';
   $('#empty').hidden = state.schools.length > 0;
   $('#share-btn').hidden = state.schools.length === 0;
-  // Filtering by borough hides cards but keeps each school's number, so it still matches its map pin.
-  const shown = state.schools.map((s, i) => [s, i]).filter(([s]) => !state.boroughFilter || s.la === state.boroughFilter);
+  // Filtering by borough hides cards, and ranking by commute reorders them, but each school keeps
+  // its number, so it still matches its map pin.
+  const shown = commute.order(state.schools.map((s, i) => [s, i]).filter(([s]) => !state.boroughFilter || s.la === state.boroughFilter));
+  const sort = $('#sort-bar');
+  sort.innerHTML = commute.orderNote();
+  sort.hidden = !sort.innerHTML;
   const bar = $('#filter-bar');
   bar.hidden = !state.boroughFilter;
   if (state.boroughFilter) {
@@ -698,6 +818,7 @@ function renderList() {
           <div class="card-name">${esc(s.name)}</div>
           <div class="card-meta">${meta}</div>
           <div class="card-ofsted">${ofstedChip(s)}${concern}</div>
+          ${commute.cardLine(s.urn)}
         </div>
         <button class="icon-btn" data-action="remove" title="Remove from list" aria-label="Remove ${esc(s.name)}">${ICONS.close}</button>
       </li>`;
@@ -713,7 +834,6 @@ function renderList() {
     );
   }
   renderCompare(shown);
-  document.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.colour === prefs.colourBy)));
 }
 
 // A link to DfE's side-by-side comparison of the secondary schools on show. With more than the
@@ -737,7 +857,7 @@ function renderCompare(shown) {
           .join('')}
       </details>`
     : '';
-  box.innerHTML = `${url ? link(url, label) : `<button class="btn small" type="button" disabled>${label}</button>`}
+  box.innerHTML = `${url ? link(url, label, logo('govuk')) : `<button class="btn small" type="button" disabled>${label}</button>`}
     <span class="muted small">on DfE school profiles (beta)</span>${picker}`;
 }
 
@@ -750,6 +870,9 @@ $('#compare').addEventListener('change', (e) => {
 
 $('#filter-bar').addEventListener('click', (e) => {
   if (e.target.closest('button')) setBoroughFilter(null);
+});
+$('#sort-bar').addEventListener('click', (e) => {
+  if (e.target.closest('button')) commute.clearRanking();
 });
 
 $('#school-list').addEventListener('click', (e) => {
@@ -781,22 +904,6 @@ function hoverMarker(urn) {
   hovered = m;
   m?.openTooltip();
 }
-
-document.querySelectorAll('.seg-btn').forEach((b) =>
-  b.addEventListener('click', () => {
-    prefs.colourBy = b.dataset.colour;
-    savePrefs();
-    renderList();
-    renderMarkers();
-    paintAllSchools();
-    renderLegend();
-    if (state.selected) {
-      const s = state.schools.find((x) => x.urn === state.selected);
-      const pin = $('#detail-view .pin-num');
-      if (s && pin) pin.style.setProperty('--pin', colourFor(s));
-    }
-  }),
-);
 
 async function addSchool(urn) {
   try {
@@ -1180,28 +1287,64 @@ function address(s) {
   return [s.street, s.locality, s.address3, s.town, s.postcode].filter(Boolean).join(', ');
 }
 
-function factChips(s) {
-  const facts = [
+/** The facts that decide whether a school is an option at all, then the background ones. */
+function factLines(s) {
+  const line = (items) => items.filter(Boolean).map(esc).join(' · ');
+  const key = line([
     s.phase_group,
-    s.type,
     ages(s),
-    s.gender && s.gender !== 'Mixed' ? s.gender : null,
+    s.gender === 'Girls' || s.gender === 'Boys' ? `${s.gender} only` : null,
     s.religion,
     s.admissions === 'Selective' ? 'Selective' : null,
-    s.pupils != null ? `${s.pupils.toLocaleString('en-GB')} pupils${s.capacity ? ` / ${s.capacity.toLocaleString('en-GB')} places` : ''}` : null,
-    s.fsm_pct != null ? `${s.fsm_pct}% free school meals` : null,
     s.sixth_form === 'Has a sixth form' ? 'Sixth form' : null,
     s.la,
-  ].filter(Boolean);
-  return facts.map((f) => `<span class="chip outline">${esc(f)}</span>`).join('');
+  ]);
+  const more = line([
+    s.type,
+    s.pupils != null ? `${s.pupils.toLocaleString('en-GB')} pupils${s.capacity ? ` / ${s.capacity.toLocaleString('en-GB')} places` : ''}` : null,
+    s.fsm_pct != null ? `${s.fsm_pct}% free school meals` : null,
+  ]);
+  return `<div class="facts">${key}</div>${more ? `<div class="facts muted">${more}</div>` : ''}`;
 }
 
-function link(href, text) {
-  return href ? `<a class="btn small" href="${esc(href)}" target="_blank" rel="noopener">${esc(text)} ${ICONS.ext}</a>` : '';
+function link(href, text, icon = '') {
+  return href ? `<a class="btn small" href="${esc(href)}" target="_blank" rel="noopener">${icon}${esc(text)} ${ICONS.ext}</a>` : '';
 }
+/** A quiet link for a school's header. Its icon says where it goes, so there is no arrow as well. */
+function textLink(href, text, icon = '') {
+  return href ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="Opens in a new tab">${icon}${esc(text)}</a>` : '';
+}
+
+// A school's page is a stack of sections that fold down to one line each. Ofsted and homes start
+// open; the choice sticks from school to school once the user has opened or shut one.
+const SECTION_DEFAULTS = { ofsted: true, commute: () => commute.ready(), admissions: false, homes: true };
+function sectionOpen(name) {
+  const fallback = SECTION_DEFAULTS[name];
+  return prefs.sections[name] ?? (typeof fallback === 'function' ? fallback() : fallback);
+}
+
+/** One section: a heading, a one-line gist (seen while it is shut) and a body with id `name`. */
+function sectionHtml(name, title, gist = '', body = '') {
+  return `<details class="section" data-section="${name}" ${sectionOpen(name) ? 'open' : ''}>
+      <summary><h3>${title}</h3><span class="gist" id="gist-${name}">${gist}</span></summary>
+      <div class="section-body" id="${name}">${body}</div>
+    </details>`;
+}
+
+const ADMISSION_GISTS = {
+  council: 'Rules set by the council',
+  own: 'Rules set by the school',
+  independent: 'Apply to the school',
+  special: 'Through an EHC plan',
+  post16: 'Apply to the school or college',
+};
+const homesGist = () => `${prefs.mode === 'rent' ? 'To rent' : 'To buy'}, within ${radiusLabel(prefs.radius)}`;
 
 function renderDetail(s) {
   const index = state.schools.indexOf(s);
+  const isi = s.ofsted?.inspectorate === 'ISI';
+  // The three government pages about a school share one GOV.UK mark.
+  const gov = [textLink(s.links.profile, 'School profile'), textLink(s.links.performance, 'Performance'), textLink(s.links.gias, 'DfE record')].filter(Boolean);
   $('#list-view').hidden = true;
   const v = $('#detail-view');
   v.hidden = false;
@@ -1215,47 +1358,59 @@ function renderDetail(s) {
           <div class="address">${esc(address(s))}</div>
         </div>
       </div>
-      <div class="facts">${factChips(s)}</div>
+      ${factLines(s)}
       <div class="links">
-        ${link(s.ofsted?.report_url, s.ofsted?.inspectorate === 'ISI' ? 'ISI' : 'Ofsted reports')}
-        ${link(s.website, 'Website')}
-        ${link(s.links.profile, 'School profile')}
-        ${link(s.links.performance, 'Performance')}
-        ${link(s.links.gias, 'DfE record')}
+        ${textLink(s.website, 'Website', ICONS.globe)}
+        ${textLink(s.ofsted?.report_url, isi ? 'ISI reports' : 'Ofsted reports', logo(isi ? 'isi' : 'ofsted'))}
       </div>
+      ${gov.length ? `<div class="links gov">${logo('govuk')}${gov.join('<span class="muted" aria-hidden="true">·</span>')}</div>` : ''}
     </div>
-    <section class="section">${ofstedHtml(s)}</section>
-    <section class="section" id="commute"></section>
-    <section class="section" id="admissions">${admissionHtml(s)}</section>
-    <section class="section" id="homes"></section>`;
+    ${sectionHtml('ofsted', isi ? 'Inspection' : 'Ofsted', ofstedChip(s), ofstedHtml(s))}
+    ${sectionHtml('commute', 'Commute')}
+    ${s.admission ? sectionHtml('admissions', 'Admissions', esc(ADMISSION_GISTS[s.admission.kind] || ''), admissionHtml(s)) : ''}
+    ${sectionHtml('homes', 'Homes nearby', esc(homesGist()))}`;
   $('#sidebar').scrollTop = 0;
 
   v.querySelector('[data-action="back"]').addEventListener('click', () => {
     showList();
     fitAll();
   });
-  renderHomes(s);
+  if (sectionOpen('homes')) renderHomes(s);
+  else clearSales();
 }
+
+// Opening or shutting a section is remembered. ("toggle" does not bubble, hence the capture; it
+// also fires for sections that are drawn open, which is not a choice, so those are skipped.)
+$('#detail-view').addEventListener('toggle', (e) => {
+  const name = e.target.dataset?.section;
+  if (!name || sectionOpen(name) === e.target.open) return;
+  prefs.sections = { ...prefs.sections, [name]: e.target.open };
+  savePrefs();
+  const s = selectedSchool();
+  if (name !== 'homes' || !s) return;
+  // Sold prices are fetched, and dotted on the map, only while the homes section is open.
+  if (e.target.open) renderHomes(s);
+  else clearSales();
+}, true);
 
 // The homes section: Buy / Rent switch, portal links, and (when buying) recent sales.
 function renderHomes(s) {
   const box = $('#homes');
   if (!box) return;
   box.innerHTML = homesHtml(s);
+  $('#gist-homes').textContent = homesGist();
   box.querySelectorAll('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => {
       if (prefs.mode === b.dataset.mode) return;
       prefs.mode = b.dataset.mode;
       savePrefs();
       renderHomes(s);
-      // Rents are shown on the map by borough, so switching to Rent turns the borough layer on.
-      if (prefs.mode === 'rent' && !prefs.showBoroughs) setBoroughs(true);
-      else restyleBoroughs();
     }),
   );
   box.querySelector('#h-radius').addEventListener('change', (e) => {
     prefs.radius = e.target.value;
     savePrefs();
+    $('#gist-homes').textContent = homesGist();
     updatePortals(s);
     drawRadius(s);
     loadSales(s);
@@ -1288,9 +1443,10 @@ function renderHomes(s) {
 
 function ofstedHtml(s) {
   const o = s.ofsted || {};
-  let h = `<h3>Ofsted</h3>`;
+  let h = '';
   if (!o.available) {
-    return `${h}<p class="muted">${esc(o.note || 'No inspection data.')}</p>${o.report_url ? `<p>${link(o.report_url, o.inspectorate === 'ISI' ? 'Independent Schools Inspectorate' : 'Find reports on Ofsted')}</p>` : ''}`;
+    const isi = o.inspectorate === 'ISI';
+    return `<p class="muted">${esc(o.note || 'No inspection data.')}</p>${o.report_url ? `<p>${link(o.report_url, isi ? 'Independent Schools Inspectorate' : 'Find reports on Ofsted', logo(isi ? 'isi' : 'ofsted'))}</p>` : ''}`;
   }
   const colour = LEVELS[o.level || 0].colour;
   const since = o.since ? `<div class="small muted">Ungraded inspection ${esc(monthYear(o.since.date))}: ${esc(o.since.outcome)}</div>` : '';
@@ -1343,14 +1499,12 @@ function homesHtml(s) {
     : [['', 'No max'], ...MAX_PRICES.map((p) => [String(p), shortPrice(p)])];
   const modes = [['buy', 'Buy'], ['rent', 'Rent']];
   return `
-    <h3>Homes near this school
-      <label class="control" style="flex-direction:row;align-items:center;gap:6px">Within <select id="h-radius">${options(RADII, prefs.radius)}</select></label>
-    </h3>
     <div class="seg mode-seg" role="group" aria-label="Buy or rent">
       ${modes.map(([m, label]) => `<button type="button" class="seg-btn" data-mode="${m}" aria-pressed="${prefs.mode === m}">${label}</button>`).join('')}
     </div>
     <h4>${renting ? 'To rent now' : 'For sale now'}</h4>
     <div class="controls">
+      <label class="control">Within <select id="h-radius">${options(RADII, prefs.radius)}</select></label>
       <label class="control">Bedrooms <select id="h-beds">${options(beds, prefs.minBeds)}</select></label>
       <label class="control">${renting ? 'Max rent' : 'Max price'} <select id="h-price">${options(prices, renting ? prefs.maxRent : prefs.maxPrice)}</select></label>
     </div>
@@ -1390,9 +1544,9 @@ function portalLinks(postcode, radius, minBeds, maxPrice, mode = 'buy') {
 
   const word = rent ? 'to-rent' : 'for-sale';
   return [
-    { name: 'Rightmove', url: `https://www.rightmove.co.uk/property-${word}/${pc.replace(/\s+/g, '-')}.html?${rm}` },
-    { name: 'Zoopla', url: `https://www.zoopla.co.uk/${word}/property/${slug}/?${zp}` },
-    { name: 'OnTheMarket', url: `https://www.onthemarket.com/${word}/property/${slug}/?${otm}` },
+    { id: 'rightmove', name: 'Rightmove', url: `https://www.rightmove.co.uk/property-${word}/${pc.replace(/\s+/g, '-')}.html?${rm}` },
+    { id: 'zoopla', name: 'Zoopla', url: `https://www.zoopla.co.uk/${word}/property/${slug}/?${zp}` },
+    { id: 'onthemarket', name: 'OnTheMarket', url: `https://www.onthemarket.com/${word}/property/${slug}/?${otm}` },
   ];
 }
 
@@ -1407,7 +1561,7 @@ function updatePortals(s) {
   const rent = prefs.mode === 'rent';
   const max = rent ? prefs.maxRent : prefs.maxPrice;
   box.innerHTML = portalLinks(s.postcode, prefs.radius, prefs.minBeds, max, prefs.mode)
-    .map((p) => `<a class="btn portal" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}<small>${rent ? 'rentals' : 'live listings'} ${ICONS.ext}</small></a>`)
+    .map((p) => `<a class="btn portal" href="${esc(p.url)}" target="_blank" rel="noopener"><span class="portal-name">${logo(p.id)}${esc(p.name)}</span><small>${rent ? 'rentals' : 'live listings'} ${ICONS.ext}</small></a>`)
     .join('');
   const maxLabel = max ? (rent ? `up to ${gbp.format(Number(max))} pcm` : `up to ${shortPrice(Number(max))}`) : null;
   const filters = [prefs.minBeds ? `${prefs.minBeds}+ bedrooms` : null, maxLabel].filter(Boolean);
@@ -1417,16 +1571,21 @@ function updatePortals(s) {
 // ---------------------------------------------------------------------------
 // Recently sold (HM Land Registry)
 
-async function loadSales(s) {
-  const key = `${s.urn}|${prefs.radius}|${prefs.months}`;
+/** Take the sold prices off the map and out of the key. */
+function clearSales() {
   layers.sales.clearLayers();
   saleMarkers.clear();
   state.priceBreaks = null;
-  if (prefs.mode !== 'buy') {
-    state.sales = null; // sold prices are only relevant when buying
-    renderLegend();
-    return;
-  }
+  state.sales = null;
+  renderLegend();
+}
+
+async function loadSales(s) {
+  const key = `${s.urn}|${prefs.radius}|${prefs.months}`;
+  if (prefs.mode !== 'buy') return clearSales(); // sold prices are only relevant when buying
+  layers.sales.clearLayers();
+  saleMarkers.clear();
+  state.priceBreaks = null;
   if (s.lat == null) {
     state.sales = { key, status: 'error', error: 'This school has no recorded location.' };
     renderSales(s);
@@ -1636,13 +1795,14 @@ commute = createCommute({
   savePrefs,
   esc,
   toast,
-  select,
   schools: () => state.schools,
   selected: () => state.schools.find((s) => s.urn === state.selected),
+  onRanking: () => renderList(),
 });
 renderLegend();
 renderList();
 $('#empty').hidden = true;
 start();
-if (prefs.showBoroughs) setBoroughs(true);
-if (prefs.showTube) setTube(true);
+syncLayerBoxes();
+syncBoroughs();
+syncTube();

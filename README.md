@@ -23,14 +23,16 @@
 A static web app for house-hunting around London schools. There is no server: it is plain files that GitHub Pages (or any static host) can serve.
 
 1. **Add schools** by searching, or paste a whole list. Names are matched against the DfE school register, so it copes with partial names, typos and acronyms ("JAGS"). Lines that could mean several schools come back as a short list to choose from. Your list is saved in your browser, and **Share** copies a link that lets anyone add the same schools to their own list.
-2. **See them on a map**: numbered pins coloured by Ofsted outcome (or by phase), with an optional layer of every London school.
+2. **See them on a map**: numbered pins coloured by Ofsted outcome (or by phase; the switch is in the map's key). Everything else is optional and starts switched off: the **Layers** menu adds every London school, borough boundaries, borough rents and the Tube map, and the key lists only what is on show.
 3. **Read their Ofsted data**: the latest report card grades (November 2025 framework), the last graded inspection under the previous framework, ungraded inspections, safeguarding and any category of concern.
-4. **Look at homes nearby**: switch between **Buy** and **Rent**, then one click opens Rightmove, Zoopla or OnTheMarket listings around the school with your radius, bedroom and price (or monthly rent) filters. When buying, recent sold prices from HM Land Registry are mapped and listed in the app. When renting, the school's borough shows ONS average rents by number of bedrooms and property type (with year-on-year change and your budget), and the map shades every borough by its average rent.
+4. **Look at homes nearby**: switch between **Buy** and **Rent**, then one click opens Rightmove, Zoopla or OnTheMarket listings around the school with your radius, bedroom and price (or monthly rent) filters. When buying, recent sold prices from HM Land Registry are mapped and listed in the app. When renting, the school's borough shows ONS average rents by number of bedrooms and property type (with year-on-year change and your budget), and one button (or the Layers menu) shades every borough on the map by its average rent.
 5. **Admissions**: who sets a school's admission rules (the council, or the school or trust), whether it is selective, faith-based or single-sex, and links to GOV.UK's application page for the school's council.
 6. **DfE school profiles**: each school links to its page on [Find and compare school and college profiles](https://find-compare-schools-colleges.service.gov.uk/) (beta), and one click compares up to six of your secondary schools side by side there. Pasting a profile or comparison link into the list box adds those schools.
 7. **London boroughs**: an optional map layer with borough boundaries and names. Click a borough for its school counts and admissions links, or to filter your list to it.
 8. **Tube map**: an optional layer with the Underground, DLR, Elizabeth line and London Overground in their TfL colours. Hover or tap a station to see its lines.
-9. **Commute**: pin your home and workplace (search by name, address or postcode, or click the map), and plan **home → school → work** on foot and by bus, Tube and other TfL rail (National Rail optional). You arrive at school by the time it starts and leave after the drop-off. Each half lists alternatives (best times, fewest changes, least walking, bus only, on foot) that you can switch between on the map, with the door-to-door time and how much going by the school adds. One button ranks your whole list by that time.
+9. **Commute**: pin your home and workplace (search by name, address or postcode, or click the map), and plan **home → school → work** on foot and by bus, Tube and other TfL rail (National Rail optional). You arrive at school by the time it starts and leave after the drop-off. Each half lists alternatives (best times, fewest changes, least walking, bus only, on foot) that you can switch between on the map, with the door-to-door time and how much going by the school adds. One button works out that time for every school on your list, writes it on each school's card and puts the quickest first.
+
+A school's page folds into sections (Ofsted, commute, admissions, homes) that show a one-line summary while shut, and it remembers which ones you keep open.
 
 ## How it works
 
@@ -102,6 +104,7 @@ Notes:
 - **Report cards have no overall grade.** For report cards, the pin colour shows the school's weakest area; for older inspections it shows overall effectiveness. Detail views show every area.
 - **The Tube map is straight lines between stations**, so it shows what connects to what, not where the track runs. Where lines share a stretch their colours alternate. Trams and National Rail are not on it.
 - **Commute times are timetable estimates** for one adult, at an adult's walking pace, and take no account of school holidays or disruption. TfL limits requests made without a key (about 50 a minute), so ranking a long list pauses now and then.
+- **The icons beside outside links are those services' own** (Rightmove, Zoopla, OnTheMarket, GOV.UK, Ofsted, ISI: the files in `web/logos/` are their favicons). They are there only to show where a link goes. Schoolside is not affiliated with any of them, and their names and marks belong to their owners. Delete a file from `web/logos/` and remove its `logo(...)` call in `app.js` to drop one.
 - **Home and work stay in your browser** and are not part of share links. Planning a journey sends their locations to TfL, and searching for them sends what you type to Photon or postcodes.io.
 - **There is no catchment map, on purpose.** England has no national catchment dataset, many London schools admit by distance (the cut-off changes every year), and councils publish zones in their own formats. A wrong boundary on a house-buying map is worse than none, so the app explains who sets each school's admissions and links to the council's application page instead.
 - **Homes for sale and to rent are not copied into the app.** UK property portals have no public listings API and their terms forbid scraping. The portal buttons open each site's own live search, centred on the school's postcode. Sold prices are open data, so those are shown in the app (Buy mode only). There is no open dataset of individual lettings, so Rent mode shows ONS borough-wide averages (not asking prices near the school) and the portal links. The City of London has no ONS rent figures. Medians leave out non-market transfers (repossessions, transfers to companies, etc.).
@@ -122,6 +125,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `boroughs.geojson`: borough boundaries and label points.
   - `tube.js`, `tube.json`: the Tube map layer and its stations and lines.
+  - `logos/`: the icons shown beside links to outside services.
   - `data/`: generated by the build, not committed.
 - `src/home_school/` (Python, build time only):
   - `build.py`: writes `web/data/`.

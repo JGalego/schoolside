@@ -123,19 +123,24 @@ def record(url: str, raw_dir: Path) -> tuple[Path, float]:
         glide(page.locator("#import summary"))  # tuck the import box away
         pause(300)
 
-        # 3. The levels: pins are coloured by Ofsted outcome (or phase); every school in London on demand.
+        # 3. The levels: every school in London on demand (Layers menu), and the key's switch
+        #    between colouring pins by Ofsted outcome and by phase.
+        glide(page.locator(".map-layers summary"))
         glide(page.locator("#toggle-all"))
         pause(1300)
         glide(page.locator("#toggle-all"))
+        glide(page.locator(".map-layers summary"))
         glide(page.locator('[data-colour="phase"]'))
         pause(650)
         glide(page.locator('[data-colour="ofsted"]'))
         pause(250)
 
-        # 4. Drill down into a school: Ofsted grades, then admissions.
+        # 4. Drill down into a school: Ofsted grades, then admissions (folded until opened).
         glide(page.locator(".card", has_text="Belleville"))
-        page.wait_for_selector("#admissions")
+        page.wait_for_selector("#ofsted")
         pause(800)
+        glide(page.locator('[data-section="admissions"] > summary'))
+        page.wait_for_selector("#admissions")
         scroll_sidebar(400, step=100)
         pause(600)
 
@@ -149,6 +154,8 @@ def record(url: str, raw_dir: Path) -> tuple[Path, float]:
         pause(800)
         glide(page.locator('[data-mode="rent"]'))
         page.wait_for_selector("#rent-panel .rent-table")
+        pause(900)
+        glide(page.locator("#rent-map"))  # shade the boroughs by average rent
         pause(1700)
 
         # 6. Share the list.
@@ -171,12 +178,18 @@ def convert(raw: Path, trim: float) -> None:
         [*common, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "24", "-preset", "slow", "-movflags", "+faststart", "-an", str(mp4)],
         check=True,
     )
+    # The GIF is made from the MP4, not the raw recording: the recorder's own compression makes
+    # still frames shimmer, and a GIF pays for that in every frame. x264 smooths most of it away
+    # and mpdecimate drops the frames in which nothing moved (their time goes to the frame before).
     palette = (
-        f"fps={GIF_FPS},scale={GIF_WIDTH}:-1:flags=lanczos,split[a][b];"
+        f"fps={GIF_FPS},mpdecimate,scale={GIF_WIDTH}:-1:flags=lanczos,split[a][b];"
         f"[a]palettegen=max_colors={GIF_COLOURS}:stats_mode=diff[p];"
         "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
     )
-    subprocess.run([*common, "-vf", palette, "-loop", "0", str(gif)], check=True)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf", palette, "-fps_mode", "vfr", "-loop", "0", str(gif)],
+        check=True,
+    )
     for f in (mp4, gif):
         print(f"{f.relative_to(ROOT)}: {f.stat().st_size / 1e6:.1f} MB")
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { JourneyClient, addMinutes, best, chooseOptions, cost, journeyUrl, nextWeekday, parseJourneys, planCommute, quickTrip, timings, trip, variants } from '../../web/journey.js';
+import { JourneyClient, addMinutes, best, chooseOptions, cost, journeyUrl, nextWeekday, parseJourneys, planCommute, quickestFirst, quickTrip, timings, trip, variants } from '../../web/journey.js';
 
 const when = { date: '2026-12-07', time: '08:30', timeIs: 'Arriving' };
 const leaveAt = { date: '2026-12-07', time: '08:35', timeIs: 'Departing' };
@@ -136,4 +136,20 @@ test("requests are held back to stay inside TfL's limit", async () => {
   assert.equal(sentAt.length, 100);
   assert.ok(waits.length >= 2);
   for (let i = 45; i < sentAt.length; i++) assert.ok(sentAt[i] - sentAt[i - 45] >= 60_000);
+});
+
+test('a ranked list is quickest first, with schools that have no journey left in order at the end', () => {
+  const schools = [{ urn: 1 }, { urn: 2 }, { urn: 3 }, { urn: 4 }, { urn: 5 }];
+  const rows = [
+    { urn: 1, trip: { minutes: 70 } },
+    { urn: 2, trip: null }, // TfL found no journey
+    { urn: 3, trip: { minutes: 45 } },
+    { urn: 5, trip: { minutes: 45 } },
+    // 4 was added after the list was ranked
+  ];
+  assert.deepEqual(quickestFirst(schools, rows).map((s) => s.urn), [3, 5, 1, 2, 4]);
+  assert.deepEqual(schools.map((s) => s.urn), [1, 2, 3, 4, 5]); // the list itself is untouched
+  // The page orders [school, number] pairs, so each card keeps the number on its map pin.
+  const pairs = schools.map((s, i) => [s, i]);
+  assert.deepEqual(quickestFirst(pairs, rows, (pair) => pair[0].urn).map(([, i]) => i + 1), [3, 5, 1, 2, 4]);
 });

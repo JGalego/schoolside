@@ -225,6 +225,16 @@ export function trip(toSchool, toWork) {
   };
 }
 
+/**
+ * `items` with the quickest trip first, going by `rows` (`{ urn, trip }`, as ranking a list
+ * makes them). Items with no trip, or no row yet, keep their order at the end.
+ */
+export function quickestFirst(items, rows, urnOf = (item) => item.urn) {
+  const minutes = new Map(rows.map((r) => [r.urn, r.trip?.minutes ?? Infinity]));
+  const of = (item) => minutes.get(urnOf(item)) ?? Infinity;
+  return [...items].sort((a, b) => (of(a) === of(b) ? 0 : of(a) - of(b)));
+}
+
 async function pooled(client, from, to, when, asks) {
   const results = await Promise.allSettled(asks.map((v) => client.get(journeyUrl(from, to, when, v.modes, v.preference))));
   const found = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
