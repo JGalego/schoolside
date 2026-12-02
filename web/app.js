@@ -1,5 +1,6 @@
 // Schoolside: front end (vanilla JS + Leaflet, no build step, no server).
 
+import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
@@ -59,7 +60,7 @@ const ICONS = {
 };
 
 const prefs = (() => {
-  const defaults = { colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy', showAll: false, showBoroughs: false, showTube: false };
+  const defaults = { colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy', showAll: false, showBoroughs: false, showTube: false, ...COMMUTE_DEFAULTS };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem('home-school-prefs') || '{}') };
   } catch {
@@ -89,6 +90,7 @@ const state = {
 };
 
 let db = null; // the school data and your list, all in the browser (see data.js)
+let commute = null; // home and work pins and journey planning (see commute.js)
 
 // ---------------------------------------------------------------------------
 // Start-up
@@ -136,6 +138,7 @@ async function loadSchools() {
   renderList();
   renderMarkers();
   renderLegend();
+  commute.listChanged();
   if (state.selected && !schools.some((s) => s.urn === state.selected)) {
     showList();
   }
@@ -1140,6 +1143,7 @@ function showList() {
   state.priceBreaks = null;
   renderMarkers();
   restyleBoroughs();
+  commute.closed();
   if (location.hash) history.replaceState(null, '', location.pathname);
 }
 
@@ -1152,6 +1156,7 @@ function select(urn) {
   renderMarkers();
   renderDetail(s);
   drawRadius(s);
+  commute.opened(); // after the radius, so a planned journey gets the last say on the view
   restyleBoroughs();
   history.replaceState(null, '', `#school-${urn}`);
 }
@@ -1220,6 +1225,7 @@ function renderDetail(s) {
       </div>
     </div>
     <section class="section">${ofstedHtml(s)}</section>
+    <section class="section" id="commute"></section>
     <section class="section" id="admissions">${admissionHtml(s)}</section>
     <section class="section" id="homes"></section>`;
   $('#sidebar').scrollTop = 0;
@@ -1624,6 +1630,16 @@ function focusSale(id, fromList) {
 
 // ---------------------------------------------------------------------------
 
+commute = createCommute({
+  map,
+  prefs,
+  savePrefs,
+  esc,
+  toast,
+  select,
+  schools: () => state.schools,
+  selected: () => state.schools.find((s) => s.urn === state.selected),
+});
 renderLegend();
 renderList();
 $('#empty').hidden = true;
