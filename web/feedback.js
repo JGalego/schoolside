@@ -173,6 +173,8 @@ function loadTurnstile() {
 }
 
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+/** Change a button's words, leaving its icon alone. */
+const relabel = (button, text) => (button.querySelector('span').textContent = text);
 
 function fieldHtml(kind, f) {
   const hint = f.placeholder ? ` placeholder="${f.placeholder}"` : '';
@@ -276,7 +278,7 @@ export function setupFeedback({ dialog, opener, about, onSent, relay = RELAY, op
     sending = true;
     const button = find('fb-send');
     button.disabled = true;
-    button.textContent = 'Sending…';
+    relabel(button, 'Sending…');
     error();
     try {
       const url = await sendAnonymously(relay.url, { ...issue, token });
@@ -288,7 +290,7 @@ export function setupFeedback({ dialog, opener, about, onSent, relay = RELAY, op
     } finally {
       sending = false;
       button.disabled = false;
-      button.textContent = 'Send anonymously';
+      relabel(button, 'Send anonymously');
       freshCheck(); // a token works once
     }
   }
@@ -303,7 +305,7 @@ export function setupFeedback({ dialog, opener, about, onSent, relay = RELAY, op
   find('fb-intro-anon').hidden = !anonymous;
   find('fb-intro-account').hidden = anonymous;
   find('fb-send').hidden = !anonymous;
-  find('fb-github').textContent = anonymous ? 'Use my GitHub account' : 'Continue on GitHub';
+  relabel(find('fb-github'), anonymous ? 'Use my GitHub account' : 'Continue on GitHub');
   find('fb-github').classList.toggle('primary', !anonymous);
   document.querySelectorAll('[data-relay-note]').forEach((note) => (note.hidden = !anonymous));
 

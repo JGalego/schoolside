@@ -6,16 +6,11 @@
 // cards instead of making a second list.
 
 import { JourneyClient, PREFERENCES, best, clock, minutesBetween, nextWeekday, planCommute, quickestFirst, quickTrip, trip } from './journey.js';
+import { ICONS } from './icons.js';
 import { KINDS, Places, placeAt, searchPlaces } from './places.js';
 
 const LABELS = { home: 'Home', work: 'Work' };
 const MODE_COLOURS = { walking: '#18212d', bus: '#dc241f', tube: '#003688', dlr: '#00a4a7', 'elizabeth-line': '#6950a1', overground: '#ee7c0e', tram: '#5fb526', 'national-rail': '#7a1f5c' };
-const ICONS = {
-  home: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6 2.6 9.1a.8.8 0 0 0 .5 1.4H4V16a1 1 0 0 0 1 1h3.2v-4.4h3.6V17H15a1 1 0 0 0 1-1v-5.5h.9a.8.8 0 0 0 .5-1.4L10 2.6Z"/></svg>',
-  work: '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M7 5.8V4.7A1.7 1.7 0 0 1 8.7 3h2.6A1.7 1.7 0 0 1 13 4.7v1.1h2.5A1.5 1.5 0 0 1 17 7.3v2.5H3V7.3a1.5 1.5 0 0 1 1.5-1.5H7Zm1.5 0h3V4.7a.2.2 0 0 0-.2-.2H8.7a.2.2 0 0 0-.2.2v1.1ZM3 11.2h5.7v.9a.6.6 0 0 0 .6.6h1.4a.6.6 0 0 0 .6-.6v-.9H17v4.3a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5v-4.3Z"/></svg>',
-  pin: '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10 2a6 6 0 0 1 6 6c0 4.2-6 10-6 10S4 12.2 4 8a6 6 0 0 1 6-6Zm0 3.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z"/></svg>',
-  close: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg>',
-};
 const MODE_NAMES = { walking: 'Walk', bus: 'Bus', tube: 'Tube', dlr: 'DLR', 'elizabeth-line': 'Elizabeth line', overground: 'Overground', tram: 'Tram', 'national-rail': 'Train' };
 
 export const DEFAULTS = { schoolTime: '08:30', dropMinutes: 5, commutePref: 'fastest', useBus: true, useRail: true, useNationalRail: false, commuteOpen: false };
@@ -317,7 +312,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
       el.innerHTML = '<p class="note">Commute times are on your list, quickest first. One search each way per school; open a school for its route options.</p>';
       return;
     }
-    el.innerHTML = `<div class="row rank-bar"><button type="button" class="btn small primary" data-rank ${busy ? 'disabled' : ''}>Rank my ${plural(list.length, 'school')} by commute</button>
+    el.innerHTML = `<div class="row rank-bar"><button type="button" class="btn small primary" data-rank ${busy ? 'disabled' : ''}>${ICONS.rank}Rank my ${plural(list.length, 'school')} by commute</button>
       <span class="muted small" role="status">${busy ? `${ranking.done} of ${ranking.total}${ranking.wait ? ` · pausing ${ranking.wait}s for TfL's limit` : ''}…` : ''}</span></div>`;
   }
 
@@ -416,17 +411,17 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
 
   function sectionHtml(school) {
     if (!places.complete()) {
-      return '<p class="muted small">Pin your home and workplace to plan home → school → work.</p><button type="button" class="btn small" data-act="places">Set home and work</button>';
+      return `<p class="muted small">Pin your home and workplace to plan home → school → work.</p><button type="button" class="btn small" data-act="places">${ICONS.marker}Set home and work</button>`;
     }
     if (school.lat == null) return '<p class="muted small">This school has no recorded location.</p>';
     const route = `<p class="small muted">${esc(places.get('home').name)} → school by ${esc(prefs.schoolTime)} → ${esc(places.get('work').name)} · ${esc(dayLabel())}</p>`;
     if (plan?.urn !== school.urn) {
       const quick = rankedTrip(school.urn); // from ranking the list: one search each way
       return `${route}${quick ? `<p class="small"><strong>${quick.minutes} min</strong> door to door: leave ${clock(quick.leave)}, at work ${clock(quick.atWork)}.</p>` : ''}
-        <button type="button" class="btn small primary" data-act="plan">${quick ? 'Show route options' : 'Plan this trip'}</button>`;
+        <button type="button" class="btn small primary" data-act="plan">${ICONS.route}${quick ? 'Show route options' : 'Plan this trip'}</button>`;
     }
     if (plan.status === 'loading') return `${route}<div class="loading-row" role="status"><span class="spinner"></span>${plan.wait ? `Pausing ${plan.wait}s for TfL's request limit…` : 'Asking TfL for routes…'}</div>`;
-    if (plan.status === 'error') return `${route}<div class="error-box">${esc(plan.error)}</div><button type="button" class="btn small" data-act="plan">Try again</button>`;
+    if (plan.status === 'error') return `${route}<div class="error-box">${esc(plan.error)}</div><button type="button" class="btn small" data-act="plan">${ICONS.retry}Try again</button>`;
     const [a, b] = chosenOptions();
     let summary = '';
     if (a && b) {
@@ -443,7 +438,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     return `${route}${summary}
       ${halfHtml('toSchool', 'Home → school')}
       ${halfHtml('toWork', `School → work, leaving ${esc(plan.data.when.toWork.time)}`)}
-      ${plan.data.partial ? '<p class="note">Some options could not be fetched. <button type="button" class="btn small" data-act="plan">Try again</button></p>' : ''}
+      ${plan.data.partial ? `<p class="note">Some options could not be fetched. <button type="button" class="btn small" data-act="plan">${ICONS.retry}Try again</button></p>` : ''}
       <p class="note">${waited > 0 ? `Door to door includes ${waited} min at the school. ` : ''}Times and fares are TfL's timetabled estimates for one adult; school holidays are not allowed for, and walking times assume an adult's pace. Powered by TfL Open Data.</p>`;
   }
 
@@ -515,7 +510,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     /** What to say above a list that `order` has rearranged; empty when it has not. */
     orderNote() {
       if (ranking?.status !== 'ready') return '';
-      return `<span>Quickest commute first <span class="muted">· ${esc(dayLabel())}, school by ${esc(prefs.schoolTime)}</span></span><button class="btn small" type="button">Original order</button>`;
+      return `<span>Quickest commute first <span class="muted">· ${esc(dayLabel())}, school by ${esc(prefs.schoolTime)}</span></span><button class="btn small" type="button">${ICONS.undo}Original order</button>`;
     },
     /** The commute line for a school's card; empty until it has been ranked. */
     cardLine(urn) {

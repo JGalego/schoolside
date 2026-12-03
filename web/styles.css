@@ -65,7 +65,6 @@ button { font: inherit; color: inherit; }
 @keyframes pulse { 50% { opacity: .35; } }
 .status { margin-left: auto; }
 .top-links { display: flex; align-items: center; gap: 6px; flex: none; }
-.top-links .btn { display: inline-flex; align-items: center; gap: 6px; }
 .gh-link { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink); }
 .gh-link:hover { background: rgba(0,0,0,.06); }
 
@@ -124,6 +123,12 @@ button { font: inherit; color: inherit; }
 .btn.small { padding: 4px 9px; font-size: 12.5px; }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.ghost:hover { background: rgba(0,0,0,.04); }
+/* A button's icon: an outline in the button's own colour (see icons.js). */
+.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon.solid { fill: currentColor; stroke: none; }
+.btn.small .icon, .back .icon { width: 14px; height: 14px; }
+.top-links .btn .icon { width: 16px; height: 16px; } /* on a narrow screen the icon is all there is */
+.donate .icon { color: #d1437a; }
 .icon-btn { border: 0; background: transparent; cursor: pointer; padding: 4px; border-radius: 6px; color: var(--muted); line-height: 0; }
 .icon-btn:hover { background: rgba(0,0,0,.06); color: var(--ink); }
 .icon-btn svg { width: 16px; height: 16px; fill: currentColor; }
@@ -317,7 +322,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
 .control { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); font-weight: 600; }
 .mode-seg { display: flex; width: 100%; }
-.mode-seg .seg-btn { flex: 1; padding: 6px 10px; font-size: 13px; font-weight: 600; }
+.mode-seg .seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; font-size: 13px; font-weight: 600; }
 .portals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .portal { flex-direction: column; gap: 2px; padding: 10px 6px; }
 .portal small { font-weight: 500; color: var(--muted); font-size: 11.5px; }
@@ -361,6 +366,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .leaflet-popup-content-wrapper { border-radius: 10px; }
 .popup-name { font-weight: 650; font-size: 14px; margin-bottom: 2px; }
 .popup-actions { margin-top: 8px; display: flex; gap: 6px; }
+.popup-actions .btn { white-space: nowrap; }
 
 /* Map controls: a Layers menu (top left) and one key (bottom right), in the page's own type. */
 .map-btn {

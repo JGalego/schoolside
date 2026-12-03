@@ -3,6 +3,7 @@
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { setupFeedback } from './feedback.js';
+import { ICONS } from './icons.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
@@ -32,6 +33,8 @@ const MAX_PRICES = [400000, 500000, 600000, 700000, 800000, 900000, 1000000, 125
 // Monthly rents; these are all steps the portals' own price dropdowns offer.
 const MAX_RENTS = [1000, 1500, 2000, 2500, 3000, 4000, 5000, 7000, 10000];
 const METRES_PER_MILE = 1609.344;
+// Where the Donate button goes. It stays hidden until this is filled in.
+const DONATE_URL = '';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -39,6 +42,10 @@ const METRES_PER_MILE = 1609.344;
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+
+// Buttons written in index.html name their icon in `data-icon`, so each is drawn in one place.
+for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', ICONS[el.dataset.icon]);
+if (DONATE_URL) Object.assign($('#donate-btn'), { href: DONATE_URL, hidden: false });
 
 function shortPrice(p) {
   if (p >= 1e6) return `£${(p / 1e6).toFixed(2).replace(/\.?0+$/, '')}m`;
@@ -55,12 +62,6 @@ function fmtDistance(m) {
 function radiusLabel(r) {
   return (RADII.find(([v]) => Number(v) === Number(r)) || [null, `${r} miles`])[1];
 }
-const ICONS = {
-  close: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg>',
-  ext: '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" style="fill:currentColor"><path d="M11 3h6v6h-1.5V5.56l-6.47 6.47-1.06-1.06 6.47-6.47H11V3ZM4 5.5C4 4.67 4.67 4 5.5 4H9v1.5H5.5v9h9V11H16v3.5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z"/></svg>',
-  layers: '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m10 3 7 3.8-7 3.8-7-3.8L10 3Z"/><path d="m3 10.4 7 3.8 7-3.8"/><path d="m3 14 7 3.8 7-3.8" opacity=".5"/></svg>',
-  globe: '<svg class="logo" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.2 2 3.3 4.4 3.3 7.2s-1.1 5.2-3.3 7.2c-2.2-2-3.3-4.4-3.3-7.2S7.8 4.8 10 2.8Z"/></svg>',
-};
 /**
  * The icon of a service that a link goes to (the files in logos/ are each site's own favicon).
  * Decorative: the link's text already names the service.
@@ -138,7 +139,7 @@ function renderStatus(s) {
   } else if (s.state === 'loading') {
     el.innerHTML = `<span class="dot"></span><span>${esc(s.message)}…</span>`;
   } else {
-    el.innerHTML = `<span class="dot"></span><span>${esc(s.message)}</span> <button class="btn small" id="retry">Retry</button>`;
+    el.innerHTML = `<span class="dot"></span><span>${esc(s.message)}</span> <button class="btn small" id="retry">${ICONS.retry}Retry</button>`;
     $('#retry')?.addEventListener('click', start);
   }
   $('#src-gias').textContent = s.gias_date ? ` (register of ${fmtDate(s.gias_date)})` : '';
@@ -357,7 +358,7 @@ function renderLegend() {
   legendEl.hidden = !parts.length;
   const open = keyOpen();
   legendEl.innerHTML = parts.length
-    ? `<button type="button" class="map-btn key-head" aria-expanded="${open}">Key</button>${open ? `<div class="key-body">${parts.join('')}</div>` : ''}`
+    ? `<button type="button" class="map-btn key-head" aria-expanded="${open}">${ICONS.legend}Key</button>${open ? `<div class="key-body">${parts.join('')}</div>` : ''}`
     : '';
 }
 
@@ -421,7 +422,7 @@ function allSchoolPopup(p) {
   const onList = state.schools.some((s) => s.urn === p.urn);
   div.innerHTML = `<div class="popup-name">${esc(p.name)}</div>
     <div class="muted">${esc(p.phase_group)} · ${esc(LEVELS[p.ofsted_level || 0].label)}</div>
-    <div class="popup-actions">${onList ? '<span class="chip">On your list</span>' : '<button class="btn small primary" type="button">Add to my list</button>'}</div>`;
+    <div class="popup-actions">${onList ? '<span class="chip">On your list</span>' : `<button class="btn small primary" type="button">${ICONS.plus}Add to my list</button>`}</div>`;
   div.querySelector('button')?.addEventListener('click', async () => {
     map.closePopup();
     await addSchool(p.urn);
@@ -540,12 +541,12 @@ function boroughPopup(name, layer) {
     <div class="muted">${[total != null ? `${total} open schools` : null, `${mine} on your list`].filter(Boolean).join(' · ')}</div>
     ${rent?.all ? `<div class="small" style="margin-top:4px">Average rent ${gbp.format(rent.all)} pcm</div>` : ''}
     <div class="popup-actions">
-      <button class="btn small" data-act="zoom" type="button">Zoom to</button>
-      <button class="btn small" data-act="filter" type="button">${state.boroughFilter === name ? 'Show all my schools' : 'Filter my list'}</button>
+      <button class="btn small" data-act="zoom" type="button">${ICONS.zoom}Zoom to</button>
+      <button class="btn small" data-act="filter" type="button">${state.boroughFilter === name ? `${ICONS.list}Show all my schools` : `${ICONS.filter}Filter my list`}</button>
     </div>
     <div class="popup-actions">
-      <a class="btn small" href="${gov('primary')}" target="_blank" rel="noopener">Primary admissions ${ICONS.ext}</a>
-      <a class="btn small" href="${gov('secondary')}" target="_blank" rel="noopener">Secondary ${ICONS.ext}</a>
+      <a class="btn small" href="${gov('primary')}" target="_blank" rel="noopener">${logo('govuk')}Primary admissions ${ICONS.ext}</a>
+      <a class="btn small" href="${gov('secondary')}" target="_blank" rel="noopener">${logo('govuk')}Secondary ${ICONS.ext}</a>
     </div>`;
   div.querySelector('[data-act="zoom"]').addEventListener('click', () => {
     map.closePopup();
@@ -596,7 +597,7 @@ async function syncBoroughs() {
       onEachFeature: (feature, layer) => {
         const name = feature.properties.name;
         layer.bindTooltip(() => boroughTooltip(name), { sticky: true, direction: 'top' });
-        layer.bindPopup(() => boroughPopup(name, layer));
+        layer.bindPopup(() => boroughPopup(name, layer), { maxWidth: 340 }); // room for both admissions links on one line
         layer.on('mouseover', () => layer.setStyle({ weight: 2, fillOpacity: Math.max(layer.options.fillOpacity, 0.08) }));
         layer.on('mouseout', () => layer.setStyle(boroughStyle(feature)));
       },
@@ -762,7 +763,7 @@ function renderRentPanel(s) {
     </table>
     ${vsLondon != null ? `<p class="note" style="margin-top:8px">${esc(s.la)} is ${Math.abs(vsLondon)}% ${vsLondon >= 0 ? 'above' : 'below'} the London average (${gbp.format(london)} pcm).</p>` : ''}
     ${types ? `<p class="note">By type: ${esc(types)}</p>` : ''}
-    <p><button class="btn small" type="button" id="rent-map" aria-pressed="${Boolean(prefs.showRents)}">${prefs.showRents ? 'Hide rents on the map' : 'Compare boroughs on the map'}</button></p>
+    <p><button class="btn small" type="button" id="rent-map" aria-pressed="${Boolean(prefs.showRents)}">${ICONS.map}${prefs.showRents ? 'Hide rents on the map' : 'Compare boroughs on the map'}</button></p>
     <p class="note">ONS Price Index of Private Rents, ${esc(monthYear(`${r.month}-01`))}: mean monthly rent across private lettings in ${esc(s.la)}, new and existing tenancies. These are borough-wide averages, not asking prices near the school: use the portal buttons for live listings.</p>`;
   $('#rent-map').addEventListener('click', () => {
     setLayer('showRents', !prefs.showRents);
@@ -807,7 +808,7 @@ function renderList() {
   bar.hidden = !state.boroughFilter;
   if (state.boroughFilter) {
     bar.innerHTML = `<span>Showing <strong>${esc(state.boroughFilter)}</strong>: ${shown.length} of ${state.schools.length}</span>
-      <button class="btn small" type="button">Show all</button>`;
+      <button class="btn small" type="button">${ICONS.list}Show all</button>`;
   }
   list.innerHTML = shown
     .map(([s, i]) => {
@@ -858,7 +859,7 @@ function renderCompare(shown) {
           .join('')}
       </details>`
     : '';
-  box.innerHTML = `${url ? link(url, label, logo('govuk')) : `<button class="btn small" type="button" disabled>${label}</button>`}
+  box.innerHTML = `${url ? link(url, label, logo('govuk')) : `<button class="btn small" type="button" disabled>${logo('govuk')}${label}</button>`}
     <span class="muted small">on DfE school profiles (beta)</span>${picker}`;
 }
 
@@ -933,6 +934,7 @@ async function removeSchool(urn) {
   await loadSchools();
   toast(`Removed ${s ? s.name : 'school'}`, {
     label: 'Undo',
+    icon: 'undo',
     run: async () => {
       db.add(urn);
       await loadSchools();
@@ -950,7 +952,7 @@ function toast(message, action) {
     el.setAttribute('role', 'status');
     document.body.appendChild(el);
   }
-  el.innerHTML = `<span>${esc(message)}</span>${action ? `<button class="btn small" type="button">${esc(action.label)}</button>` : ''}`;
+  el.innerHTML = `<span>${esc(message)}</span>${action ? `<button class="btn small" type="button">${ICONS[action.icon] || ''}${esc(action.label)}</button>` : ''}`;
   el.querySelector('button')?.addEventListener('click', async () => {
     el.hidden = true;
     await action.run();
@@ -1122,7 +1124,7 @@ function renderImportResults(results) {
       const cands = (r.candidates || [])
         .map(
           (c) => `<div class="ir-cand"><span><strong>${esc(c.name)}</strong><br><span class="muted small">${[c.phase_group, c.la, c.postcode].filter(Boolean).map(esc).join(' · ')}</span></span>
-            <button class="btn small" type="button" data-add="${c.urn}">Add</button></div>`,
+            <button class="btn small" type="button" data-add="${c.urn}">${ICONS.plus}Add</button></div>`,
         )
         .join('');
       return `<div class="ir"><div class="ir-line"><span class="ir-tag ${r.status}">${tag[r.status]}</span>${body}</div>${cands ? `<div class="ir-cands">${cands}</div>` : ''}</div>`;
@@ -1138,7 +1140,7 @@ $('#import-results').addEventListener('click', async (e) => {
   await addSchool(Number(btn.dataset.add));
   box.classList.add('resolved');
   box.querySelectorAll('[data-add]').forEach((b) => (b.disabled = true));
-  btn.textContent = 'Added';
+  btn.innerHTML = `${ICONS.check}Added`;
 });
 
 // ---------------------------------------------------------------------------
@@ -1207,8 +1209,8 @@ function renderShareBanner() {
     <p>${lead}</p>
     ${schools.length ? `<ul>${names}${more}</ul>` : ''}${gone}
     <div class="row">
-      ${fresh.length ? `<button class="btn small primary" type="button" data-act="add">Add ${fresh.length === schools.length ? 'to my list' : `${fresh.length} new to my list`}</button>` : ''}
-      <button class="btn small" type="button" data-act="dismiss">${fresh.length ? 'Dismiss' : 'Close'}</button>
+      ${fresh.length ? `<button class="btn small primary" type="button" data-act="add">${ICONS.plus}Add ${fresh.length === schools.length ? 'to my list' : `${fresh.length} new to my list`}</button>` : ''}
+      <button class="btn small" type="button" data-act="dismiss">${ICONS.cross}${fresh.length ? 'Dismiss' : 'Close'}</button>
     </div>`;
   box.hidden = false;
 }
@@ -1223,6 +1225,7 @@ $('#share-banner').addEventListener('click', async (e) => {
     fitAll();
     toast(`Added ${added.length} school${added.length === 1 ? '' : 's'} to your list`, {
       label: 'Undo',
+      icon: 'undo',
       run: async () => {
         for (const urn of added) {
           try {
@@ -1351,7 +1354,7 @@ function renderDetail(s) {
   v.hidden = false;
   v.innerHTML = `
     <div class="detail-head">
-      <button class="back" type="button" data-action="back">← All schools</button>
+      <button class="back" type="button" data-action="back">${ICONS.back}All schools</button>
       <div class="detail-title">
         <span class="pin-num" style="--pin:${colourFor(s)}">${index + 1}</span>
         <div>
@@ -1498,7 +1501,7 @@ function homesHtml(s) {
   const prices = renting
     ? [['', 'No max'], ...MAX_RENTS.map((p) => [String(p), `${gbp.format(p)} pcm`])]
     : [['', 'No max'], ...MAX_PRICES.map((p) => [String(p), shortPrice(p)])];
-  const modes = [['buy', 'Buy'], ['rent', 'Rent']];
+  const modes = [['buy', `${ICONS.buy}Buy`], ['rent', `${ICONS.rent}Rent`]];
   return `
     <div class="seg mode-seg" role="group" aria-label="Buy or rent">
       ${modes.map(([m, label]) => `<button type="button" class="seg-btn" data-mode="${m}" aria-pressed="${prefs.mode === m}">${label}</button>`).join('')}
@@ -1646,7 +1649,7 @@ function renderSales(s) {
     return;
   }
   if (st.status === 'error') {
-    box.innerHTML = `<div class="error-box">${esc(st.error)}</div><p><button class="btn small" id="sales-retry" type="button">Try again</button></p>`;
+    box.innerHTML = `<div class="error-box">${esc(st.error)}</div><p><button class="btn small" id="sales-retry" type="button">${ICONS.retry}Try again</button></p>`;
     $('#sales-retry')?.addEventListener('click', () => {
       state.salesCache.delete(st.key);
       loadSales(s);
@@ -1693,7 +1696,7 @@ function renderSales(s) {
       </select>
     </div>
     <ul class="sales" id="sales-list">${shown.map(saleItem).join('')}</ul>
-    ${list.length > shown.length ? `<p><button class="btn small" id="sales-more" type="button">Show ${Math.min(60, list.length - shown.length)} more</button></p>` : ''}
+    ${list.length > shown.length ? `<p><button class="btn small" id="sales-more" type="button">${ICONS.more}Show ${Math.min(60, list.length - shown.length)} more</button></p>` : ''}
     <p class="note">Sales registered with HM Land Registry since ${fmtDate(data.since)} (newest on file: ${fmtDate(data.latest)}). Registration lags completion by a few weeks to months. Medians exclude non-market transfers such as repossessions.</p>`;
 
   state.priceBreaks = quantileBreaks(data.sales.map((x) => x.price));
@@ -1801,7 +1804,7 @@ setupFeedback({
     width: window.innerWidth,
     height: window.innerHeight,
   }),
-  onSent: (url) => toast('Thank you, your feedback is sent', { label: 'View it', run: () => window.open(url, '_blank', 'noopener') }),
+  onSent: (url) => toast('Thank you, your feedback is sent', { label: 'View it', icon: 'github', run: () => window.open(url, '_blank', 'noopener') }),
 });
 commute = createCommute({
   map,
