@@ -306,6 +306,42 @@ def example(walk: Walk) -> None:
     page.context.close()
 
 
+def dark(walk: Walk) -> None:
+    print("In the dark")
+    context = walk.browser.new_context(viewport={"width": 1280, "height": 800}, color_scheme="dark")
+    context.route("**/*", outside_world)
+    page = context.new_page()
+    page.set_default_timeout(15_000)
+    page.on("pageerror", lambda e: walk.errors.append(f"page error: {e}"))
+    ground = "getComputedStyle(document.body).backgroundColor"
+    deep = "rgb(20, 24, 31)"
+    page.goto(walk.base)
+    walk.ok("the front page follows the system into the dark", page.evaluate(ground) == deep)
+    walk.readable(page, "the front page in the dark")
+    page.click(".actions .try")
+    page.wait_for_function("document.querySelectorAll('.card').length === 5")
+    tiles = "getComputedStyle(document.querySelector('#map .leaflet-tile-pane')).filter"
+    walk.ok("so does the app, map and all", "invert(1)" in page.evaluate(tiles) and page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == deep)
+    walk.readable(page, "the list in the dark")
+    page.click(".card >> nth=0")
+    page.wait_for_selector(".sale")
+    page.click("[data-section='admissions'] > summary")
+    page.click("[data-section='results'] > summary")
+    walk.readable(page, "a school's panel in the dark")
+    page.emulate_media(color_scheme="light")
+    page.wait_for_function(f"{tiles}.includes('sepia')")
+    page.wait_for_function("document.querySelector('.ramp i')?.style.background.includes('191, 143, 211')")  # the script redraws a moment later
+    walk.ok("and both come back if the system changes mid-visit", page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == "rgb(244, 244, 241)")
+    page.emulate_media(color_scheme="dark", media="print")
+    walk.ok("paper stays white", page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == "rgb(255, 255, 255)")
+    page.emulate_media(color_scheme="dark", media="screen")
+    for path, what in (("school/137005/", "a school's page"), ("school/borough/wandsworth/", "a borough's page"), ("school/", "the list of boroughs")):
+        page.goto(walk.base + path)
+        walk.ok(f"{what} is dark too", page.evaluate(ground) == deep)
+        walk.readable(page, f"{what} in the dark")
+    context.close()
+
+
 def first_visit(walk: Walk) -> None:
     print("A first visit")
     page = walk.open()
@@ -642,7 +678,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (front_page, example, first_visit, discover, commute, side_by_side, report, news, school_pages, shared_link, phone):
+        for part in (front_page, example, dark, first_visit, discover, commute, side_by_side, report, news, school_pages, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

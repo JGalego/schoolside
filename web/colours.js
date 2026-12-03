@@ -43,3 +43,29 @@ export function inkOn(background) {
   const white = contrast(LIGHT_INK, background);
   return white >= 4.5 || white >= contrast(DARK_INK, background) ? LIGHT_INK : DARK_INK;
 }
+
+// Sold prices and rents are amounts, so one hue from least to most. It keeps clear of the Ofsted
+// colours (checked as an ordinal ramp against the map's background). On the dark map the ramp
+// runs the other way, so that the dearest stand out there too.
+export const PRICE_RAMP = {
+  light: ['#bf8fd3', '#a266bd', '#8445a2', '#652a83', '#43175c'],
+  dark: ['#74468a', '#9159aa', '#ae74c8', '#c996e0', '#e6c4f4'],
+};
+
+/** What the map's own drawings are inked in: rings and outlines, borough edges, a picked-out dot. */
+export const MAP_INK = {
+  light: { line: '#1f3a5f', edge: '#55627a', seam: '#ffffff', mark: '#18212d' },
+  dark: { line: '#a3c7f5', edge: '#8b98b0', seam: '#1e1e1e', mark: '#ffd24a' },
+};
+
+export const DARK_MAP = '#1e1e1e';
+
+const mixed = (hex, share) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - share) + 255 * share).toString(16).padStart(2, '0')).join('')}`;
+
+/** A line's colour on the dark map: itself if it can be seen there, otherwise paler. */
+export function onDarkMap(colour) {
+  if (colour === '#000000') return '#f0f0f0'; // the Northern line, drawn white as on dark Tube maps
+  let share = 0;
+  while (share < 1 && contrast(mixed(colour, share), DARK_MAP) < 2.6) share += 0.05;
+  return mixed(colour, share);
+}

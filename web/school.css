@@ -2,11 +2,11 @@
    They read without JavaScript and ask nothing of any other site. */
 :root {
   --ink: #18212d; --ink-2: #3f4a59; --muted: #5d6673; --line: #e2e3de; --line-2: #eeeeea; --bg: #f4f4f1; --surface: #fff;
-  --accent: #1f3a5f; --accent-soft: #e8eef6; --amber: #f2b84b; --price: #8445a2;
+  --accent: #1f3a5f; --accent-soft: #e8eef6; --link: #1f3a5f; --fill: #1f3a5f; --middle: #aab2bd; --amber: #f2b84b; --price: #8445a2;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
-a { color: var(--accent); }
+a { color: var(--link); }
 .wrap { max-width: 1040px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .icon.solid { width: 14px; height: 14px; fill: currentColor; stroke: none; }
@@ -58,7 +58,7 @@ h1 { margin: 0 0 12px; font-size: clamp(27px, 4.6vw, 42px); line-height: 1.12; l
 
 /* the figures at a glance */
 .glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 0 0 18px; padding: 0; list-style: none; }
-.glance li { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--accent); box-shadow: 0 8px 22px rgba(16, 24, 40, .09); }
+.glance li { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--fill); box-shadow: 0 8px 22px rgba(16, 24, 40, .09); }
 .glance span { font-size: 12.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .glance b { font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .glance b.long { font-size: 19px; line-height: 1.3; padding: 4px 0; }
@@ -110,8 +110,8 @@ td { text-align: right; font-weight: 650; }
 .bars .what { color: var(--ink-2); }
 .bars b { font-variant-numeric: tabular-nums; text-align: right; }
 .bars .track { grid-column: 1 / -1; grid-row: 2; height: 9px; border-radius: 0 4px 4px 0; background: var(--line-2); }
-.bars .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
-.bars .middle .track i { background: #aab2bd; }
+.bars .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--fill); }
+.bars .middle .track i { background: var(--middle); }
 .bars .rent .track i { background: var(--price); }
 .bars b small { font-weight: 500; color: var(--muted); margin-left: 6px; }
 .bars .track { position: relative; }
@@ -119,13 +119,13 @@ td { text-align: right; font-weight: 650; }
 .bars .track u { position: absolute; top: -3px; bottom: -3px; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: 14px; color: var(--muted); }
 .key span { display: inline-flex; align-items: center; gap: 7px; }
-.key i { width: 16px; height: 9px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.key i { width: 16px; height: 9px; border-radius: 0 4px 4px 0; background: var(--fill); }
 .key u { height: 15px; margin: 0; }
 .columns { display: flex; align-items: stretch; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .columns li { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 54px; }
 .columns span { display: flex; align-items: flex-end; width: 26px; height: 64px; border-bottom: 1px solid var(--line); }
-.columns i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: #aab2bd; }
-.columns .now i { background: var(--accent); }
+.columns i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--middle); }
+.columns .now i { background: var(--fill); }
 .columns b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .columns em { font-style: normal; font-size: 13px; color: var(--muted); }
 .big { display: flex; align-items: baseline; gap: 9px; color: var(--ink-2); }
@@ -138,7 +138,7 @@ td { text-align: right; font-weight: 650; }
 /* lists of schools and boroughs */
 .near { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .near a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 1px 10px; height: 100%; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-.near a:hover { border-color: var(--accent); background: var(--accent-soft); }
+.near a:hover { border-color: var(--fill); background: var(--accent-soft); }
 .near .dot { align-self: center; grid-row: 1 / span 2; }
 .near b { font-size: 15.5px; }
 .near span { font-size: 14px; color: var(--muted); }
@@ -161,4 +161,21 @@ footer { padding-top: 8px; padding-bottom: 34px; color: var(--muted); font-size:
   .near { grid-template-columns: minmax(0, 1fr); }
   .boroughs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .band .cta, .band .ghost { width: 100%; }
+}
+
+/* --- dark ---
+   Follows the system. Screens only, so that paper stays white. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #e9edf3; --ink-2: #c3cbd6; --muted: #9ea9b8; --line: #313a47; --line-2: #28303b; --bg: #14181f; --surface: #1c222b;
+    --accent-soft: #24344e; --link: #a3c7f5; --fill: #6f9ddc; --middle: #5d6878; --price: #b583d1;
+  }
+  .l5 { --level-bg: #143b2b; --level-fg: #a2e5c5; }
+  .l4 { --level-bg: #1c3b27; --level-fg: #ade2ba; }
+  .l3 { --level-bg: #213253; --level-fg: #b7cef6; }
+  .l2 { --level-bg: #43320d; --level-fg: #f6d17e; }
+  .l1 { --level-bg: #4b211d; --level-fg: #ffb8b0; }
+  .l0, .ring { --level-bg: #2b333e; --level-fg: #c3cbd6; }
+  .concern { background: #4b211d; color: #ffb8b0; }
 }

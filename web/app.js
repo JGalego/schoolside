@@ -1,6 +1,6 @@
 // Schoolside: front end (vanilla JS + Leaflet, no build step, no server).
 
-import { INDEPENDENT, LEVELS, PHASES, inkOn } from './colours.js';
+import { INDEPENDENT, LEVELS, MAP_INK, PHASES, PRICE_RAMP, inkOn, onDarkMap } from './colours.js';
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { spread } from './declutter.js';
@@ -20,9 +20,6 @@ import { PREFERENCES, dropIndex, tableCsv, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
 
-// Sold prices and rents are amounts, so one hue from light to dark. It keeps clear of the Ofsted
-// colours (checked as an ordinal ramp against the map's background).
-const PRICE_COLOURS = ['#bf8fd3', '#a266bd', '#8445a2', '#652a83', '#43175c'];
 const TYPE_LABELS = { D: 'Detached', S: 'Semi-detached', T: 'Terraced', F: 'Flat / maisonette', O: 'Other' };
 const RADII = [['0.25', '¼ mile'], ['0.5', '½ mile'], ['1', '1 mile']];
 const PERIODS = [['12', '12 months'], ['24', '2 years'], ['36', '3 years']];
@@ -35,6 +32,13 @@ const DONATE_URL = 'https://ko-fi.com/jgalego';
 
 // ---------------------------------------------------------------------------
 // Helpers
+
+// Light or dark follows the system; the stylesheet does the page, these do what script draws.
+const DARK = window.matchMedia('(prefers-color-scheme: dark)');
+const scheme = () => (DARK.matches ? 'dark' : 'light');
+const priceRamp = () => PRICE_RAMP[scheme()];
+const mapInk = () => MAP_INK[scheme()];
+const lineColour = (colour) => (DARK.matches ? onDarkMap(colour) : colour);
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -455,7 +459,7 @@ function fitAll() {
 /** A five-colour scale with its four break points, e.g. sold prices or borough rents. */
 function rampHtml(title, sub, breaks, fmt) {
   return `<section><h5>${title}${sub ? ` <span>${sub}</span>` : ''}</h5>
-    <div class="ramp" aria-hidden="true">${PRICE_COLOURS.map((c) => `<i style="background:${c}"></i>`).join('')}</div>
+    <div class="ramp" aria-hidden="true">${priceRamp().map((c) => `<i style="background:${c}"></i>`).join('')}</div>
     <div class="ramp-ticks">${breaks.map((b) => `<span>${fmt(b)}</span>`).join('')}</div></section>`;
 }
 
@@ -559,7 +563,7 @@ function paintAllSchools() {
     L.circle([home.lat, home.lng], {
       renderer: canvas,
       radius: Number(prefs.find.within) * METRES_PER_MILE,
-      color: '#1f3a5f',
+      color: mapInk().line,
       weight: 1.5,
       dashArray: '5 6',
       fill: false,
@@ -737,7 +741,7 @@ const selectedSchool = () => state.schools.find((x) => x.urn === state.selected)
 const boroughsWanted = () => prefs.showBoroughs || prefs.showRents;
 const rentShading = () => prefs.showRents && state.rents?.state === 'ready';
 // Shading is for comparing boroughs; close in, it fades so the streets stay readable.
-const rentOpacity = () => (map.getZoom() <= 12 ? 0.28 : map.getZoom() === 13 ? 0.2 : 0.1);
+const rentOpacity = () => (map.getZoom() <= 12 ? 0.28 : map.getZoom() === 13 ? 0.2 : 0.1) * (DARK.matches ? 1.8 : 1); // the dark map needs more
 // GOV.UK's slug for a council, e.g. "Barking and Dagenham" -> "barking-and-dagenham".
 const councilSlug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -761,11 +765,11 @@ function boroughStyle(feature) {
   const rent = breaks ? rentOf(state.rents.boroughs[name]) : null;
   if (rent != null) {
     const i = breaks.findIndex((b) => rent < b);
-    fill = PRICE_COLOURS[i === -1 ? 4 : i];
+    fill = priceRamp()[i === -1 ? 4 : i];
   }
   const outline = prefs.showBoroughs; // with rents alone, a thin white edge just separates the shades
   return {
-    color: focus ? '#1f3a5f' : outline ? '#55627a' : '#ffffff',
+    color: focus ? mapInk().line : outline ? mapInk().edge : mapInk().seam,
     weight: focus ? 2.5 : outline ? 1.3 : 1,
     dashArray: focus || !outline ? null : '5 4',
     fill: true, // even when clear, so the whole borough answers to the pointer
@@ -936,11 +940,11 @@ map.on('zoomend', scaleTube);
 
 function drawTube(data) {
   for (const s of tubeSegments(data)) {
-    L.polyline(s.path, { renderer: canvas, color: s.colour, weight: 3, opacity: 0.85, lineCap: 'butt', dashArray: s.dashArray, interactive: false }).addTo(tubeLines);
+    L.polyline(s.path, { renderer: canvas, color: lineColour(s.colour), weight: 3, opacity: 0.85, lineCap: 'butt', dashArray: s.dashArray, interactive: false }).addTo(tubeLines);
   }
   for (const station of data.stations) {
     const served = stationLines(data, station)
-      .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
+      .map((l) => `<div class="li"><span class="line-key" style="background:${lineColour(l.colour)}"></span>${esc(l.name)}</div>`)
       .join('');
     L.circleMarker([station.lat, station.lng], { renderer: canvas, radius: 3.4, weight: 1.2, color: '#2b3442', fillColor: '#ffffff', fillOpacity: 1 })
       .bindTooltip(`<strong>${esc(station.name)}</strong>${served}`, { direction: 'top', offset: [0, -4] })
@@ -953,7 +957,7 @@ function drawTube(data) {
 function tubeLegend() {
   return `<details class="key-lines" ${state.keyLinesOpen ? 'open' : ''}><summary>Tube and rail lines</summary>${lineGroups(state.tube)
     .map(([title, members]) => `<h5>${title}</h5><div class="cols">${members
-      .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
+      .map((l) => `<div class="li"><span class="line-key" style="background:${lineColour(l.colour)}"></span>${esc(l.name)}</div>`)
       .join('')}</div>`)
     .join('')}</details>`;
 }
@@ -1661,10 +1665,10 @@ function drawRadius(s) {
   if (s.lat == null) return;
   const circle = L.circle([s.lat, s.lng], {
     radius: Number(prefs.radius) * METRES_PER_MILE,
-    color: '#1f3a5f',
+    color: mapInk().line,
     weight: 1.5,
     dashArray: '5 6',
-    fillColor: '#1f3a5f',
+    fillColor: mapInk().line,
     fillOpacity: 0.04,
     interactive: false,
   }).addTo(layers.radius);
@@ -2024,9 +2028,9 @@ function quantileBreaks(prices) {
 }
 function priceColour(price) {
   const b = state.priceBreaks;
-  if (!b) return PRICE_COLOURS[2];
+  if (!b) return priceRamp()[2];
   const i = b.findIndex((x) => price < x);
-  return PRICE_COLOURS[i === -1 ? 4 : i];
+  return priceRamp()[i === -1 ? 4 : i];
 }
 
 function renderSales(s) {
@@ -2201,7 +2205,7 @@ function highlightSale(id, named = true) {
   }
   highlighted = m;
   if (!m) return;
-  m.setStyle({ radius: Math.max(9, saleDotRadius(map.getZoom()) + 3), weight: 2.5, color: '#18212d' });
+  m.setStyle({ radius: Math.max(9, saleDotRadius(map.getZoom()) + 3), weight: 2.5, color: mapInk().mark });
   m.bringToFront();
   m.setTooltipContent(saleTooltip(m.group, named ? m.group.sales.find((x) => x.id === id) : undefined));
   m.openTooltip();
@@ -2785,6 +2789,21 @@ commute = createCommute({
   },
   // Pinning a place on the map needs the map.
   onPicking: (picking) => sheet.set(picking ? 'peek' : 'half'),
+});
+// Switched between light and dark mid-visit: ink the map's drawings again.
+DARK.addEventListener('change', () => {
+  paintBoroughs();
+  if (tubeLayer) {
+    tubeLines.clearLayers();
+    tubeStations.clearLayers();
+    drawTube(state.tube);
+    scaleTube();
+    restackUnderlays();
+  }
+  layers.radius.eachLayer((l) => l.setStyle({ color: mapInk().line, fillColor: mapInk().line }));
+  paintAllSchools();
+  if (state.selected) renderSales(selectedSchool());
+  renderLegend();
 });
 renderLegend();
 renderList();

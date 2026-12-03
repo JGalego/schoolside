@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { DARK_INK, LEVELS, LIGHT_INK, PHASES, contrast, inkOn } from '../../web/colours.js';
+import { DARK_INK, DARK_MAP, LEVELS, LIGHT_INK, MAP_INK, PHASES, PRICE_RAMP, contrast, inkOn, onDarkMap } from '../../web/colours.js';
 
 const read = (name) => readFileSync(new URL(`../../web/${name}`, import.meta.url), 'utf8');
 const token = (css, name) => css.match(new RegExp(`${name}:\\s*(#[0-9a-f]{3,6})`, 'i'))[1].replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
@@ -49,4 +49,30 @@ test('no text on the map or the school pages is set under 11.5px', () => {
     const sizes = [...read(sheet).matchAll(/font(?:-size)?:[^;{}]*?([\d.]+)px/g)].map((m) => Number(m[1]));
     assert.ok(Math.min(...sizes) >= 11.5, `${sheet}: ${Math.min(...sizes)}px`);
   }
+});
+
+const dark = (css) => css.slice(css.indexOf('prefers-color-scheme: dark'));
+
+for (const sheet of ['styles.css', 'school.css', 'index.html']) {
+  test(`in the dark, text in ${sheet} can be read on the page and on cards`, () => {
+    const css = dark(read(sheet));
+    for (const ground of [token(css, '--bg'), token(css, '--surface')]) {
+      for (const ink of ['--muted', '--ink-2', '--ink', '--link']) assert.ok(contrast(token(css, ink), ground) >= 4.5, `${ink} on ${ground}`);
+    }
+  });
+}
+
+test('in the dark, grade labels and the chosen buttons can be read', () => {
+  const css = dark(read('styles.css'));
+  for (const level of [0, 1, 2, 3, 4, 5]) assert.ok(contrast(token(css, `--l${level}-fg`), token(css, `--l${level}-bg`)) >= 4.5, `level ${level}`);
+  for (const fill of ['--accent', '--accent-hover', '--slate']) assert.ok(contrast('#ffffff', token(css, fill)) >= 4.5, `white on ${fill}`);
+});
+
+test('the dark map shows every Tube line, price and drawing', () => {
+  const { lines } = JSON.parse(read('tube.json'));
+  for (const { colour } of Object.values(lines)) assert.ok(contrast(onDarkMap(colour), DARK_MAP) >= 2.6, `${colour} drawn ${onDarkMap(colour)}`);
+  assert.equal(onDarkMap('#ffd300'), '#ffd300'); // bright ones keep their own colour
+  const ramp = PRICE_RAMP.dark.map((c) => contrast(c, DARK_MAP));
+  assert.ok(ramp[0] >= 2.3 && ramp.every((r, i) => !i || r > ramp[i - 1]), ramp.join());
+  for (const colour of [MAP_INK.dark.line, MAP_INK.dark.edge, MAP_INK.dark.mark]) assert.ok(contrast(colour, DARK_MAP) >= 3, colour);
 });
