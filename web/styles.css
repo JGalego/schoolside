@@ -486,9 +486,9 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .table-dialog { width: min(1240px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px 18px 14px; border: 0; border-radius: 14px; box-shadow: var(--shadow-lg); color: var(--ink); background: var(--bg); }
 .table-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
 .table-dialog::backdrop { background: rgba(16, 24, 40, .45); }
-.td-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.td-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .td-head h2 { font-size: 17px; }
-.td-actions { display: flex; align-items: center; gap: 8px; }
+.td-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .td-intro { margin: 0; max-width: 92ch; font-size: 13px; color: var(--ink-2); }
 .td-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .td-tools:empty { display: none; }

@@ -295,6 +295,11 @@ def side_by_side(walk: Walk) -> None:
     page.wait_for_function("!document.querySelector('#table [data-tool]')")
     filled = page.locator("#table td[data-label='Commute'] strong").count(), page.locator("#table td[data-label='Homes sold nearby'] strong").count()
     walk.ok("commutes and sold prices fill in for every school", filled == (3, 3))
+    with page.expect_download() as saved:
+        page.click("#table-csv")
+    sheet = Path(saved.value.path()).read_bytes().decode("utf-8-sig").split("\r\n")  # bytes: reading as text would hide the line ends
+    named = saved.value.suggested_filename.endswith(".csv")
+    walk.ok("the spreadsheet has a row for every school, with its commute", named and len(sheet) == 5 and "Commute (minutes)" in sheet[0] and ",56," in sheet[1])
     page.click("#table tr[data-urn] >> nth=0 >> [data-move='1']")
     page.wait_for_function(f"{rows}[1] === '{before[0]}'")
     cards = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.urn)")

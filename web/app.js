@@ -11,7 +11,7 @@ import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { Notes } from './store.js';
-import { PREFERENCES, dropIndex, tableRows } from './table.js';
+import { PREFERENCES, dropIndex, tableCsv, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
 
@@ -91,6 +91,16 @@ window.addEventListener('afterprint', () => {
   document.body.classList.remove('printing');
   $('#print-root').innerHTML = '';
 });
+
+/** Hand the browser a file to save. */
+function saveFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const logo = (name) => `<img class="logo" src="logos/${name}.png" alt="" width="16" height="16">`;
 
@@ -2059,20 +2069,27 @@ function openTable() {
   if (state.rents?.state !== 'ready') loadRents().then(renderTable);
 }
 
+/** What the table is made from besides the schools themselves (see tableRows in table.js). */
+function tableInputs(places = true) {
+  const journeys = places && commute.ready();
+  return {
+    home: places ? commute.home() : null,
+    trip: (urn) => (journeys ? commute.ranked(urn) : null),
+    sold: (urn) => state.salesCache.get(salesKey(urn)),
+    rent: (school) => rentOf(state.rents?.boroughs?.[school.la]),
+    note: (urn) => notes.get(urn),
+  };
+}
+
 /**
  * The side-by-side table as HTML. With `controls` its rows can be reordered and annotated;
  * without, it is for paper. `places` says whether home and work may appear in it.
  */
 function sideTable({ controls = true, places = true } = {}) {
-  const home = places ? commute.home() : null;
+  const inputs = tableInputs(places);
+  const { home } = inputs;
   const journeys = places && commute.ready();
-  const rows = tableRows(state.schools, {
-    home,
-    trip: (urn) => (journeys ? commute.ranked(urn) : null),
-    sold: (urn) => state.salesCache.get(salesKey(urn)),
-    rent: (school) => rentOf(state.rents?.boroughs?.[school.la]),
-    note: (urn) => notes.get(urn),
-  });
+  const rows = tableRows(state.schools, inputs);
   const byUrn = new Map(state.schools.map((x) => [x.urn, x]));
 
   const heads = [
@@ -2217,6 +2234,15 @@ async function moveSchool(urn, index, focus) {
 $('#table-btn').addEventListener('click', openTable);
 $('#table-print').addEventListener('click', () => {
   printPage(`<h1>Your schools, side by side</h1>${$('#table-body').innerHTML}<p class="td-foot">${$('#table-foot').innerHTML}</p>`, 'wide');
+});
+$('#table-csv').addEventListener('click', () => {
+  const csv = tableCsv(state.schools, {
+    ...tableInputs(),
+    soldLabel: `within ${radiusLabel(prefs.radius)}, ${PERIODS.find(([v]) => v === prefs.months)?.[1] || ''}`,
+    rentLabel: bedLabel(),
+  });
+  // The byte-order mark tells Excel that the file is UTF-8, so that "£" and "½" survive.
+  saveFile(`schoolside-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
 });
 tableBox.addEventListener('click', (e) => {
   if (e.target === tableBox || e.target.closest('[data-close]')) return void tableBox.close();
