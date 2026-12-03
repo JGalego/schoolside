@@ -18,7 +18,7 @@ Issues are authored by your GitHub App (not by you), so you are notified of them
    - **Generate a private key** (a `.pem` file downloads);
    - **Install App** on the `schoolside` repository only, and note the **installation ID** (the number at the end of the address of the page you land on).
 
-3. **Turnstile** (Cloudflare dashboard → Turnstile → Add widget): hostname `jgalego.github.io`, mode "Managed". Note the **site key** and **secret key**.
+3. **Turnstile** (Cloudflare dashboard → Turnstile → Add widget): hostname `schoolside.co.uk`, mode "Managed". Note the **site key** and **secret key**.
 
 4. **Deploy**. Put the client ID and installation ID into [`wrangler.jsonc`](wrangler.jsonc), then:
 

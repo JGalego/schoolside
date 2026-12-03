@@ -7,7 +7,7 @@
 <p align="center"><em>The right school, right up your street.</em></p>
 
 <p align="center">
-  <a href="https://jgalego.github.io/schoolside/"><img alt="Live site" src="https://img.shields.io/badge/live%20site-jgalego.github.io%2Fschoolside-1f3a5f"></a>
+  <a href="https://schoolside.co.uk/"><img alt="Live site" src="https://img.shields.io/badge/live%20site-schoolside.co.uk-1f3a5f"></a>
   <a href="https://github.com/JGalego/schoolside/actions/workflows/pages.yml"><img alt="Deploy to GitHub Pages" src="https://github.com/JGalego/schoolside/actions/workflows/pages.yml/badge.svg"></a>
   <img alt="Build: Python 3.11+" src="https://img.shields.io/badge/build-Python%203.11%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="Front end: vanilla JS and Leaflet" src="https://img.shields.io/badge/front%20end-vanilla%20JS%20%2B%20Leaflet-1f3a5f?logo=leaflet&amp;logoColor=white">
@@ -16,14 +16,14 @@
 </p>
 
 <p align="center">
-  <a href="https://jgalego.github.io/schoolside/"><img src="docs/demo.gif" alt="Searching for a school, adding four more from a pasted list, showing every London school coloured by Ofsted outcome, opening a school's inspection grades and admissions, then looking at sold prices, bedroom and price filters, borough rents and sharing the list" width="800"></a>
+  <a href="https://schoolside.co.uk/"><img src="docs/demo.gif" alt="Searching for a school, adding four more from a pasted list, showing every London school coloured by Ofsted outcome, opening a school's inspection grades and admissions, then looking at sold prices, bedroom and price filters, borough rents and sharing the list" width="800"></a>
   <br>
   <sub>Search, add schools in bulk, see the Ofsted levels, drill into a school, look at homes nearby, share the list.</sub>
 </p>
 
 A static web app for house-hunting around London schools. There is no server: it is plain files that GitHub Pages (or any static host) can serve.
 
-The site's [front page](https://jgalego.github.io/schoolside/) says what it does; the [map](https://jgalego.github.io/schoolside/map/) is the app. Links made while the map was at the main address (shared lists, schools) still lead to it.
+The site's [front page](https://schoolside.co.uk/) says what it does; the [map](https://schoolside.co.uk/map/) is the app. Links made while the map was at the main address (shared lists, schools) still lead to it.
 
 1. **Add schools** by searching, or paste a whole list. Names are matched against the DfE school register, so it copes with partial names, typos and acronyms ("JAGS"). Lines that could mean several schools come back as a short list to choose from. Your list is saved in your browser, and **Share** copies a link that lets anyone add the same schools to their own list.
 2. **See them on a map**: numbered pins coloured by Ofsted outcome (or by phase; the switch is in the map's key). An independent school, which Ofsted usually does not grade, gets a white ring instead of a colour, and sold prices and rents are shaded in a single violet, light to dark, so they are not mistaken for grades. Everything else is optional and starts switched off: the **Layers** menu adds every London school, borough boundaries, borough rents and the Tube map, and the key lists only what is on show.
@@ -39,7 +39,7 @@ The site's [front page](https://jgalego.github.io/schoolside/) says what it does
 12. **Exam results**: for mainstream state schools, the share of pupils meeting the expected standard at the end of primary (with the higher standard and the reading and maths scores), or Attainment 8 and the share with grade 5 or above in English and maths at GCSE (with the latest Progress 8). Each sits beside London's middle school and the two years before, in a *Results* section of the school's page and a column of the side-by-side table.
 13. **A report to print or save as a PDF**: *Report* (above your list) puts everything about your schools into one document: a map with a numbered dot for each school, the side-by-side table, a page for each school (inspection grades, exam results, admissions and how sought-after it was, homes sold nearby and the borough's rents, your notes) and a last page with the sources and what to keep in mind when reading them. It looks up the sold prices it does not have yet and shows how far it has got. Your home, your work and the commutes are left out unless you tick the box, so the report is safe to pass on. The map is drawn from the borough outlines, with no map tiles, so it prints crisply. *Print* on a school's own page makes the same thing for that school alone, on one sheet to take to an open day.
 14. **New since your last visit**: when the data behind a school on your list has changed since you last opened the app (a new inspection, this year's exam results, new application figures, a new name), a note at the top says what is new and what it was before. *Got it* puts it away until the next change.
-15. **A page for every school**: the build also writes a page for each school and each borough ([London schools by borough](https://jgalego.github.io/schoolside/school/)): the main figures up top, a small map of London showing where the school is, results and applications charted against London's middle school and earlier years, borough rents, nearby schools and a button that opens the school in the app. They read without JavaScript, preview properly when a link is shared, and are listed in [`sitemap.xml`](https://jgalego.github.io/schoolside/sitemap.xml).
+15. **A page for every school**: the build also writes a page for each school and each borough ([London schools by borough](https://schoolside.co.uk/school/)): the main figures up top, a small map of London showing where the school is, results and applications charted against London's middle school and earlier years, borough rents, nearby schools and a button that opens the school in the app. They read without JavaScript, preview properly when a link is shared, and are listed in [`sitemap.xml`](https://schoolside.co.uk/sitemap.xml).
 
 **Feedback** (top right) takes a fault, wrong information, an idea, a question or some love, with questions to suit each, and files it as an issue in this repository. Visitors use their own GitHub account, or send it anonymously once the small [relay](worker/README.md) is deployed. The GitHub icon beside it leads to the code.
 
@@ -49,22 +49,22 @@ A school's page folds into sections (Ofsted, commute, admissions, homes) that sh
 
 The data behind the app is also published as a read-only API of static JSON files. It needs no key, and any website may call it from the browser.
 
-Base URL: `https://jgalego.github.io/schoolside/api/v1/`
+Base URL: `https://schoolside.co.uk/api/v1/`
 
 | Path | What it returns |
 | --- | --- |
-| [`index.json`](https://jgalego.github.io/schoolside/api/v1/index.json) | Data dates, the other paths, every borough with its slug and school count, licence and attribution |
-| [`schools.json`](https://jgalego.github.io/schoolside/api/v1/schools.json) | `{"schools": [...]}`: every London school in brief (URN, name, borough, phase, type, postcode, location, Ofsted headline and level, and the `path` of its full record) |
-| [`schools/{urn}.json`](https://jgalego.github.io/schoolside/api/v1/schools/100049.json) | One school in full: details, address, Ofsted inspections, admissions guidance, application figures (`demand`), exam results (`results`) and links |
-| [`boroughs/{slug}.json`](https://jgalego.github.io/schoolside/api/v1/boroughs/camden.json) | `{"name", "slug", "schools"}`: one borough's schools, in brief |
-| [`rents.json`](https://jgalego.github.io/schoolside/api/v1/rents.json) | ONS average rents for London and each borough; `state` is `error`, with a `message`, if the build could not get them |
+| [`index.json`](https://schoolside.co.uk/api/v1/index.json) | Data dates, the other paths, every borough with its slug and school count, licence and attribution |
+| [`schools.json`](https://schoolside.co.uk/api/v1/schools.json) | `{"schools": [...]}`: every London school in brief (URN, name, borough, phase, type, postcode, location, Ofsted headline and level, and the `path` of its full record) |
+| [`schools/{urn}.json`](https://schoolside.co.uk/api/v1/schools/100049.json) | One school in full: details, address, Ofsted inspections, admissions guidance, application figures (`demand`), exam results (`results`) and links |
+| [`boroughs/{slug}.json`](https://schoolside.co.uk/api/v1/boroughs/camden.json) | `{"name", "slug", "schools"}`: one borough's schools, in brief |
+| [`rents.json`](https://schoolside.co.uk/api/v1/rents.json) | ONS average rents for London and each borough; `state` is `error`, with a `message`, if the build could not get them |
 
 ```sh
 # One school's latest Ofsted headline
-curl -s https://jgalego.github.io/schoolside/api/v1/schools/100049.json | jq .ofsted.headline
+curl -s https://schoolside.co.uk/api/v1/schools/100049.json | jq .ofsted.headline
 
 # Secondary schools in Camden
-curl -s https://jgalego.github.io/schoolside/api/v1/boroughs/camden.json \
+curl -s https://schoolside.co.uk/api/v1/boroughs/camden.json \
   | jq -r '.schools[] | select(.phase_group == "Secondary") | .name'
 ```
 
