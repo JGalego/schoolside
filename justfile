@@ -27,6 +27,10 @@ clean-cache:
     rm -f data/london_schools.json data/ofsted_london.json data/rents_london.json
     rm -rf data/raw web/data web/api
 
+# Walk through the site in a real browser, with the outside services faked (needs Chrome or `playwright install chromium`)
+smoke: _data
+    uv run --with playwright python scripts/smoke_test.py
+
 # Rebuild the London borough boundaries (web/boroughs.geojson) from the ONS Open Geography Portal
 boroughs:
     uv run python scripts/build_boroughs.py

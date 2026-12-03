@@ -1,0 +1,294 @@
+"""Open the built site in a real browser and walk through what a visitor does.
+
+The unit tests cover the logic; this catches what they cannot: a page that no longer starts, a
+button wired to nothing, a layout that overflows a phone. It serves `web/` itself and answers
+every outside service (map tiles, TfL, postcodes.io, the Land Registry) with canned replies, so
+it is quick and does not depend on anyone else being up. Only Leaflet is fetched for real.
+
+Usage: uv run --with playwright python scripts/smoke_test.py [--headed]
+Needs the data files (`just build`) and a Chromium (`playwright install chromium`, or Chrome).
+"""
+
+from __future__ import annotations
+
+import base64
+import functools
+import json
+import sys
+import threading
+from datetime import date, datetime, timedelta
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import Page, Route, sync_playwright
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+# Public landmarks standing in for someone's home and workplace.
+PLACES = {
+    "home": {"name": "Tooting Bec Lido", "detail": "Tooting Bec Road, London", "lat": 51.4313, "lng": -0.1397},
+    "work": {"name": "Guy's Hospital", "detail": "Great Maze Pond, London", "lat": 51.5033, "lng": -0.0871},
+}
+SCHOOLS = "URN 137005\nURN 100054\nBelleville Primary, Wandsworth"  # Graveney, Camden School for Girls
+BLANK_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+)
+POSTCODES = ["SW17 9BU", "SW17 8DN", "SW17 9PX"]
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args) -> None:  # the browser's requests are not worth a line each
+        pass
+
+
+def serve() -> tuple[ThreadingHTTPServer, str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(WEB)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}/"
+
+
+# --- canned replies from the outside services ---------------------------------------------
+
+
+def tfl_journeys(url: str) -> dict:
+    """Two ways to make any journey TfL is asked for: a bus, and on foot."""
+    query = parse_qs(urlsplit(url).query)
+    when = datetime.strptime(query["date"][0] + query["time"][0], "%Y%m%d%H%M")
+
+    def journey(minutes: int, legs: list[dict]) -> dict:
+        start = when - timedelta(minutes=minutes + 2) if query["timeIs"][0] == "Arriving" else when + timedelta(minutes=1)
+        return {
+            "startDateTime": start.isoformat(),
+            "arrivalDateTime": (start + timedelta(minutes=minutes)).isoformat(),
+            "duration": minutes,
+            "legs": legs,
+        }
+
+    def leg(mode: str, minutes: int, summary: str, line: str | None = None) -> dict:
+        return {
+            "mode": {"id": mode, "name": mode},
+            "duration": minutes,
+            "instruction": {"summary": summary},
+            "routeOptions": [{"name": line, "lineIdentifier": {"id": line}}] if line else [],
+            "path": {"lineString": "[[51.4313,-0.1397],[51.4500,-0.1200],[51.5033,-0.0871]]"},
+        }
+
+    return {
+        "journeys": [
+            journey(24, [leg("walking", 6, "Walk to the stop"), leg("bus", 14, "155 bus towards Elephant", "155"), leg("walking", 4, "Walk")]),
+            journey(41, [leg("walking", 41, "Walk")]),
+        ]
+    }
+
+
+def nearby_postcodes(body: str) -> dict:
+    """postcodes.io, asked which postcodes lie around each of many points."""
+    points = json.loads(body)["geolocations"]
+    return {
+        "status": 200,
+        "result": [
+            {"query": p, "result": [{"postcode": POSTCODES[i % 3], "latitude": p["latitude"], "longitude": p["longitude"]}]}
+            for i, p in enumerate(points)
+        ],
+    }
+
+
+def sold_prices() -> dict:
+    """The Land Registry, asked what sold at those postcodes."""
+    base = "http://landregistry.data.gov.uk"
+
+    def sale(n: int, postcode: str, price: int, kind: str, days_ago: int) -> dict:
+        row = {
+            "item": f"{base}/data/ppi/transaction/SMOKE-{n}/current",
+            "price": price,
+            "date": (date.today() - timedelta(days=days_ago)).isoformat(),
+            "pc": postcode,
+            "type": f"{base}/def/common/{kind}",
+            "new": "false",
+            "estate": f"{base}/def/common/freehold",
+            "cat": f"{base}/def/ppi/standardPricePaidTransaction",
+            "paon": str(10 + n),
+            "street": "EXAMPLE ROAD",
+        }
+        return {key: {"value": str(value)} for key, value in row.items()}
+
+    return {
+        "results": {
+            "bindings": [
+                sale(1, POSTCODES[0], 650_000, "terraced", 30),
+                sale(2, POSTCODES[1], 410_000, "flat-maisonette", 60),
+                sale(3, POSTCODES[2], 900_000, "semi-detached", 90),
+                sale(4, POSTCODES[0], 520_000, "flat-maisonette", 200),
+            ]
+        }
+    }
+
+
+def outside_world(route: Route) -> None:
+    request = route.request
+    host = urlsplit(request.url).hostname or ""
+    if host in ("127.0.0.1", "localhost", "unpkg.com"):
+        route.continue_()
+    elif host.endswith("tile.openstreetmap.org"):
+        route.fulfill(status=200, content_type="image/png", body=BLANK_PNG)
+    elif host == "api.tfl.gov.uk":
+        route.fulfill(status=200, json=tfl_journeys(request.url), headers={"Access-Control-Allow-Origin": "*"})
+    elif host == "api.postcodes.io" and request.method == "POST":
+        route.fulfill(status=200, json=nearby_postcodes(request.post_data or "{}"), headers={"Access-Control-Allow-Origin": "*"})
+    elif host == "landregistry.data.gov.uk":
+        route.fulfill(status=200, json=sold_prices(), headers={"Access-Control-Allow-Origin": "*"})
+    else:
+        route.abort()  # anything else (the anti-spam check, place search) is not part of this test
+
+
+# --- the walk-through ----------------------------------------------------------------------
+
+
+class Walk:
+    def __init__(self, browser, base: str):
+        self.browser = browser
+        self.base = base
+        self.errors: list[str] = []
+        self.steps = 0
+
+    def open(self, *, width: int = 1280, height: int = 800, places: bool = False, path: str = "") -> Page:
+        context = self.browser.new_context(viewport={"width": width, "height": height})
+        if places:
+            saved = json.dumps(json.dumps(PLACES))
+            context.add_init_script(f"localStorage.getItem('schoolside-places') || localStorage.setItem('schoolside-places', {saved});")
+        context.route("**/*", outside_world)
+        page = context.new_page()
+        page.set_default_timeout(15_000)
+        page.on("pageerror", lambda e: self.errors.append(f"page error: {e}"))
+        page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and self.errors.append(f"console: {m.text}"))
+        page.goto(self.base + path)
+        page.wait_for_selector("#search:not([disabled])")
+        return page
+
+    def ok(self, what: str, passed: bool = True) -> None:
+        self.steps += 1
+        print(f"  {'ok  ' if passed else 'FAIL'} {what}")
+        if not passed:
+            self.errors.append(what)
+
+    def add_list(self, page: Page, count: int) -> None:
+        page.click("#import summary")
+        page.fill("#import-text", SCHOOLS)
+        page.click("#import-btn")
+        page.wait_for_function(f"document.querySelectorAll('.card').length >= {count}")
+        page.click("#import summary")
+
+
+def first_visit(walk: Walk) -> None:
+    print("A first visit")
+    page = walk.open()
+    walk.ok("the empty state is shown", page.is_visible("#empty"))
+    page.fill("#search", "graveney")
+    page.click(".suggestion >> nth=0")
+    page.wait_for_selector(".card")
+    walk.ok("searching adds a school with a pin", page.locator(".school-pin").count() == 1)
+    walk.add_list(page, 3)
+    walk.ok("pasting a list adds the rest", page.locator(".card").count() == 3 and page.locator(".school-pin").count() == 3)
+
+    page.click(".map-layers summary")
+    page.check("#toggle-boroughs")
+    page.check("#toggle-tube")
+    page.wait_for_selector(".key-lines")
+    walk.ok("layers switch on and the key lists them", page.inner_text("#layers-count") == "2")
+    page.uncheck("#toggle-boroughs")
+    page.uncheck("#toggle-tube")
+    page.keyboard.press("Escape")
+
+    page.click(".card >> nth=0")
+    page.wait_for_selector("#detail-view:not([hidden]) [data-section='ofsted']")
+    sections = page.eval_on_selector_all("#detail-view [data-section]", "els => els.map(e => e.dataset.section)")
+    walk.ok("a school opens with its sections", sections == ["ofsted", "commute", "admissions", "homes"])
+    page.wait_for_selector(".sale")
+    walk.ok("sold prices are listed and mapped", page.locator(".sale").count() == 4)
+    page.click("#homes [data-mode='rent']")
+    page.wait_for_selector("#rent-map")
+    walk.ok("rent mode shows the borough's rents")
+    page.click("#detail-view .back")
+    walk.ok("back returns to the list", page.is_visible("#list-view") and page.is_hidden("#detail-view"))
+
+    page.click("#feedback-btn")
+    for kind in ("data", "idea", "question", "love", "bug"):
+        page.click(f".fb-kind[data-kind='{kind}']")
+        shown = page.eval_on_selector_all(".fb-set:not([hidden])", "els => els.map(e => e.dataset.kind)")
+        if shown != [kind]:
+            walk.ok(f"the feedback form shows the questions for '{kind}'", False)
+    page.keyboard.press("Escape")
+    walk.ok("the feedback form opens, changes with the kind and closes", not page.evaluate("document.querySelector('#feedback').open"))
+    page.context.close()
+
+
+def commute(walk: Walk) -> None:
+    print("The commute")
+    page = walk.open(places=True)
+    walk.add_list(page, 3)
+    if not page.evaluate("document.querySelector('#commute-panel details').open"):
+        page.click("#commute-panel details > summary")
+    page.click("[data-rank]")
+    page.wait_for_function("document.querySelectorAll('.card-commute').length >= 3")
+    walk.ok("ranking writes a time on every card and sorts the list", page.is_visible("#sort-bar"))
+    page.click(".card >> nth=0")
+    page.click("#commute [data-act='plan']")
+    page.wait_for_selector("#commute .option")
+    walk.ok("a school's page offers route options", page.locator("#commute .option").count() >= 2)
+    page.context.close()
+
+
+def shared_link(walk: Walk) -> None:
+    print("A shared link")
+    page = walk.open(path="#schools=137005,100054")
+    page.wait_for_selector("#share-banner:not([hidden])")
+    walk.ok("the banner names the schools", page.locator("#share-banner li").count() == 2)
+    page.click("#share-banner button >> nth=0")
+    page.wait_for_function("document.querySelectorAll('.card').length === 2")
+    walk.ok("accepting adds them to the list")
+    page.context.close()
+
+
+def phone(walk: Walk) -> None:
+    print("A phone")
+    page = walk.open(width=390, height=800, places=True)
+    walk.add_list(page, 3)
+    page.click(".card >> nth=0")
+    page.wait_for_selector("#detail-view:not([hidden]) [data-section='homes']")
+    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    walk.ok(f"nothing is wider than the screen (overflow {overflow}px)", overflow <= 0)
+    walk.ok("the feedback button is reachable", page.is_visible("#feedback-btn"))
+    page.context.close()
+
+
+def main() -> int:
+    if not (WEB / "data" / "schools.json").is_file():
+        print("web/data/schools.json is missing: run `just build` first.", file=sys.stderr)
+        return 2
+    server, base = serve()
+    with sync_playwright() as p:
+        launch = {"headless": "--headed" not in sys.argv}
+        try:
+            browser = p.chromium.launch(**launch)
+        except Exception:  # no bundled Chromium: use an installed Chrome
+            browser = p.chromium.launch(channel="chrome", **launch)
+        walk = Walk(browser, base)
+        for part in (first_visit, commute, shared_link, phone):
+            try:
+                part(walk)
+            except Exception as exc:  # a step that never happened: say which, then go on to the others
+                walk.errors.append(f"{part.__name__}: {str(exc).splitlines()[0]}")
+                print(f"  FAIL {part.__name__} stopped: {str(exc).splitlines()[0]}")
+        browser.close()
+    server.shutdown()
+    if walk.errors:
+        print(f"\n{len(walk.errors)} problem(s):", file=sys.stderr)
+        for error in walk.errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 1
+    print(f"\nAll {walk.steps} checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

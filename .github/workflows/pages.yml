@@ -43,6 +43,10 @@ jobs:
           node --test tests/js/*.test.mjs
       - name: Download the open data and build web/data/ and web/api/
         run: uv run python -m home_school.build
+      - name: Walk through the built site in a browser
+        run: |
+          uv run --with playwright playwright install --with-deps chromium
+          uv run --with playwright python scripts/smoke_test.py
       - id: pages
         uses: actions/configure-pages@v5
       - id: changed

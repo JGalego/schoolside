@@ -90,6 +90,7 @@ Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first
 | `just build` | Download the open data and write `web/data/` and `web/api/` |
 | `just refresh` | The same, ignoring cached downloads |
 | `just test` | Run the Python and JavaScript tests |
+| `just smoke` | Walk through the site in a real browser (search, paste a list, layers, a school's page, commute, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
 | `just demo` | Re-record `docs/demo.gif` (and a local `docs/demo.mp4`, which is git-ignored). Needs ffmpeg, Chrome and an internet connection |
 | `just export-shortlist` | Print the list saved by the earlier server version, ready to paste into the app |
@@ -99,7 +100,7 @@ Edits to `web/` show up on a browser refresh. Changes to the Python code need `j
 
 ## Publish on GitHub Pages
 
-[`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the tests, builds the data and deploys `web/`. It runs on every push to `main`, and **every Monday** so that new Ofsted outcomes, school register updates and ONS rents are picked up. A failed download fails the run, so the live site keeps its last good data.
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the tests, builds the data, walks through the built site in a browser (`scripts/smoke_test.py`) and deploys `web/`. It runs on every push to `main`, and **every Monday** so that new Ofsted outcomes, school register updates and ONS rents are picked up. A failed download or a failed walk-through fails the run, so the live site keeps its last good version.
 
 It only **deploys when that would change something**. Pushes that touch only Markdown or `docs/` do not start the workflow at all. Every other run still tests and builds, then `scripts/site_changed.py` compares each built file with the live site (ignoring the data's build timestamp; the API files are compared through the hash in their `index.json`) and skips the deploy if they are identical, which is what happens to a weekly run when no new data has been published, or to a change to the tests alone. If the live site cannot be reached it deploys. A manual run (**Actions → Run workflow**) always deploys.
 
@@ -170,6 +171,7 @@ Contains public sector information licensed under the Open Government Licence v3
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
 - `scripts/build_tube.py`: builds `web/tube.json` from TfL.
 - `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.
+- `scripts/smoke_test.py`: the browser walk-through that runs before every deploy (`just smoke`).
 - `scripts/record_demo.py`: records the walkthrough in `docs/` (`just demo`).
 - `tests/`: `pytest` for the build, `node --test tests/js/*.test.mjs` for the browser modules.
 
