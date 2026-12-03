@@ -38,7 +38,8 @@ def test_every_school_and_borough_has_a_page_and_the_sitemap_lists_them(payload)
     urls = [node.firstChild.data for node in sitemap.getElementsByTagName("loc")]
     assert urls[0] == SITE
     assert f"{SITE}school/100007/" in urls and f"{SITE}school/borough/wandsworth/" in urls and f"{SITE}school/" in urls
-    assert len(urls) == len(set(urls)) == len([f for f in files if f.endswith(".html")]) + 1
+    assert f"{SITE}welcome.html" in urls
+    assert len(urls) == len(set(urls)) == len([f for f in files if f.endswith(".html")]) + 2  # and the app and its welcome page
 
 
 def test_a_school_page_says_what_the_app_says(payload):

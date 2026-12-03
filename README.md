@@ -23,6 +23,8 @@
 
 A static web app for house-hunting around London schools. There is no server: it is plain files that GitHub Pages (or any static host) can serve.
 
+Someone new to the site's main address sees a short [welcome page](https://jgalego.github.io/schoolside/welcome.html). Anyone who has used the map in that browser, or follows a link to a list or a school, goes straight to the map.
+
 1. **Add schools** by searching, or paste a whole list. Names are matched against the DfE school register, so it copes with partial names, typos and acronyms ("JAGS"). Lines that could mean several schools come back as a short list to choose from. Your list is saved in your browser, and **Share** copies a link that lets anyone add the same schools to their own list.
 2. **See them on a map**: numbered pins coloured by Ofsted outcome (or by phase; the switch is in the map's key). An independent school, which Ofsted usually does not grade, gets a white ring instead of a colour, and sold prices and rents are shaded in a single violet, light to dark, so they are not mistaken for grades. Everything else is optional and starts switched off: the **Layers** menu adds every London school, borough boundaries, borough rents and the Tube map, and the key lists only what is on show.
 3. **Read their Ofsted data**: the latest report card grades (November 2025 framework), the last graded inspection under the previous framework, ungraded inspections, safeguarding and any category of concern.
@@ -99,7 +101,7 @@ Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first
 | `just pages` | Rewrite the school pages and sitemap from the data already built |
 | `just preview` | Redraw `web/preview.png`, the picture that link previews show |
 | `just test` | Run the Python and JavaScript tests |
-| `just smoke` | Walk through the site in a real browser (search, paste a list, layers, a school's page, finding schools with filters, commute, the side-by-side table, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
+| `just smoke` | Walk through the site in a real browser (a first-time visit, search, paste a list, layers, a school's page, finding schools with filters, commute, the side-by-side table, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
 | `just demo` | Re-record `docs/demo.gif` (and a local `docs/demo.mp4`, which is git-ignored). Needs ffmpeg, Chrome and an internet connection |
 | `just export-shortlist` | Print the list saved by the earlier server version, ready to paste into the app |
@@ -181,6 +183,8 @@ Contains public sector information licensed under the Open Government Licence v3
   - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `counter.js`: the optional visit counter.
+  - `front.js`: sends a first-time visitor to the welcome page, going only by what the browser has stored.
+  - `welcome.html`: the welcome page. Its pictures (`welcome.jpg`, and `welcome-phone.jpg` for phones) are stills of the app taken on 3 December 2026, so retake them when the app's looks change; its Donate link is written into the page, apart from `DONATE_URL` in `app.js`.
   - `boroughs.geojson`: borough boundaries and label points.
   - `school.css`: the style of the school and borough pages; `preview.png`: the picture link previews show.
   - `school/` and `sitemap.xml`: those pages and their list, written by the build and not committed.

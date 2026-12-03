@@ -30,6 +30,7 @@ PAGES_DIR = "school"
 MANIFEST = "content.json"
 SITEMAP = "sitemap.xml"
 PREVIEW_IMAGE = "preview.png"
+WELCOME_PAGE = "welcome.html"  # the front page for first-time visitors, written by hand
 NEARBY = 5
 # Shown only if web/counter.js has been given a counter's address, which it then reveals.
 COUNTER_NOTE = 'Visits are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which sets no cookies.'
@@ -351,7 +352,7 @@ def page_files(payload: dict, rents: dict, site: str) -> dict[str, str]:
         files[f"{PAGES_DIR}/borough/{council_slug(name)}/index.html"] = borough_page(name, members, meta=meta, site=site)
     for s in schools:
         files[f"{PAGES_DIR}/{s['urn']}/index.html"] = school_page(s, meta=meta, rents=rents, nearby=nearby.get(s["urn"], []), site=site)
-    urls = [site] + [site + path.removesuffix("index.html") for path in sorted(files)]
+    urls = [site, site + WELCOME_PAGE] + [site + path.removesuffix("index.html") for path in sorted(files)]
     files[SITEMAP] = sitemap(urls)
 
     digest = hashlib.sha256()

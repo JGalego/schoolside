@@ -2672,6 +2672,11 @@ setupFeedback({
   }),
   onSent: (url) => toast('Thank you, your feedback is sent', { label: 'View it', icon: 'github', run: () => window.open(url, '_blank', 'noopener') }),
 });
+if (location.hash === '#feedback') {
+  // A link from another page that asks for the feedback form.
+  history.replaceState(null, '', location.pathname);
+  $('#feedback-btn').click();
+}
 commute = createCommute({
   map,
   prefs,
