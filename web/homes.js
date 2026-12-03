@@ -114,6 +114,34 @@ export function summarisePrices(sales) {
   };
 }
 
+// --- the map ----------------------------------------------------------------------
+
+/**
+ * One group for each postcode, which is as finely as a sale is placed: sales at a postcode
+ * would otherwise be dots lying on top of one another. A group keeps its sales in the order
+ * given, and its price is the median of its market sales (of all of them if none was one).
+ */
+export function salesByPostcode(sales) {
+  const groups = new Map();
+  for (const sale of sales) {
+    if (!groups.has(sale.postcode)) groups.set(sale.postcode, { postcode: sale.postcode, lat: sale.lat, lng: sale.lng, sales: [] });
+    groups.get(sale.postcode).sales.push(sale);
+  }
+  for (const group of groups.values()) {
+    const market = group.sales.filter((s) => s.standard);
+    group.price = median((market.length ? market : group.sales).map((s) => s.price));
+  }
+  return [...groups.values()];
+}
+
+/** The radius of a sold-price dot: small when the map is zoomed out, so the streets still show. */
+export function saleDotRadius(zoom) {
+  if (zoom >= 17) return 7;
+  if (zoom >= 16) return 6;
+  if (zoom >= 15) return 4.5;
+  return zoom >= 14 ? 3.5 : 2.5;
+}
+
 // --- Land Registry results ------------------------------------------------------------
 
 const lastSegment = (uri) => String(uri || '').split('/').filter(Boolean).pop() || '';

@@ -5,6 +5,7 @@ import { loadSchoolData, loadRentFigures } from './data.js';
 import { demandChips, demandDetail, demandGist } from './demand.js';
 import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
+import { saleDotRadius, salesByPostcode } from './homes.js';
 import { ICONS } from './icons.js';
 import { snapshot, whatChanged } from './changes.js';
 import { TFL_RELAY, clock } from './journey.js';
@@ -280,7 +281,7 @@ const layers = {
   schools: L.layerGroup().addTo(map),
 };
 const markers = new Map();
-const saleMarkers = new Map();
+const saleMarkers = new Map(); // sale id -> the dot of its postcode
 map.createPane('boroughLabels');
 Object.assign(map.getPane('boroughLabels').style, { zIndex: 450, pointerEvents: 'none' });
 
@@ -450,7 +451,7 @@ function renderLegend() {
   }
   const breaks = state.priceBreaks;
   if (state.selected && breaks && state.sales?.status === 'ready' && state.sales.data.sales.length) {
-    parts.push(rampHtml('Sold price', '', breaks, shortPrice));
+    parts.push(rampHtml('Sold price', 'by postcode', breaks, shortPrice));
   }
   const rb = rentShading() && boroughLayer && map.hasLayer(boroughLayer) ? rentBreaks() : null;
   if (rb) parts.push(rampHtml('Average rent a month', esc(bedLabel()), rb, (v) => gbp.format(v)));
@@ -1993,7 +1994,7 @@ function renderSales(s) {
         .join('')}
     </div>
     <div class="sales-bar">
-      <span class="small muted">${list.length.toLocaleString('en-GB')} shown on the map</span>
+      <span class="small muted">${countOf(list.length, 'sale')} at ${countOf(salesByPostcode(list).length, 'postcode')} on the map</span>
       <select id="sales-sort" aria-label="Sort sales">
         ${options([['date', 'Newest first'], ['price-desc', 'Highest price'], ['price-asc', 'Lowest price'], ['distance', 'Nearest']], state.salesSort)}
       </select>
@@ -2045,53 +2046,81 @@ function saleItem(x) {
   </li>`;
 }
 
+let highlighted = null; // the sold-price dot picked out from the list or by a click
+
+const countOf = (n, word) => `${n.toLocaleString('en-GB')} ${word}${n === 1 ? '' : 's'}`;
+
+/** One dot for each postcode, coloured by what sold there. */
 function drawSales(list) {
   layers.sales.clearLayers();
   saleMarkers.clear();
-  for (const x of list) {
-    const m = L.circleMarker([x.lat, x.lng], {
-      renderer: canvas,
-      radius: 5.5,
-      weight: 1,
-      color: '#ffffff',
-      fillColor: priceColour(x.price),
-      fillOpacity: 0.92,
-    });
-    m.bindTooltip(
-      `<strong>${gbp.format(x.price)}</strong> · ${esc(fmtDate(x.date))}<br>${esc(x.address)}, ${esc(x.postcode)}<br><span class="muted">${esc(TYPE_LABELS[x.type])}${x.tenure ? ` · ${esc(x.tenure)}` : ''}</span>`,
-      { direction: 'top', offset: [0, -4] },
-    );
-    m.on('click', () => focusSale(x.id, false));
+  highlighted = null;
+  for (const group of salesByPostcode(list)) {
+    const m = L.circleMarker([group.lat, group.lng], { renderer: canvas, ...saleDotStyle(), fillColor: priceColour(group.price), fillOpacity: 0.88 });
+    m.group = group;
+    m.bindTooltip(saleTooltip(group), { direction: 'top', offset: [0, -4] });
+    m.on('click', () => focusSale(group.sales[0].id, false));
     m.addTo(layers.sales);
-    saleMarkers.set(x.id, m);
+    for (const x of group.sales) saleMarkers.set(x.id, m);
   }
 }
 
-let highlighted = null;
-function highlightSale(id) {
-  if (highlighted && highlighted !== id) {
-    const prev = saleMarkers.get(highlighted);
-    prev?.setStyle({ radius: 5.5, weight: 1, color: '#ffffff' });
-    prev?.closeTooltip();
+function saleDotStyle() {
+  const zoom = map.getZoom();
+  return { radius: saleDotRadius(zoom), weight: zoom >= 15 ? 1 : 0.5, color: '#ffffff' };
+}
+
+/** What a dot says: about one sale (`one`, or the only one there), or about its postcode. */
+function saleTooltip(group, one = group.sales.length === 1 ? group.sales[0] : null) {
+  const count = group.sales.length;
+  if (one) {
+    return `<strong>${gbp.format(one.price)}</strong> · ${esc(fmtDate(one.date))}<br>${esc(one.address)}, ${esc(one.postcode)}<br><span class="muted">${esc(TYPE_LABELS[one.type])}${one.tenure ? ` · ${esc(one.tenure)}` : ''}${count > 1 ? ` · one of ${count} sales at this postcode` : ''}</span>`;
   }
-  highlighted = id;
-  const m = id ? saleMarkers.get(id) : null;
-  if (m) {
-    m.setStyle({ radius: 9, weight: 2.5, color: '#18212d' });
-    m.bringToFront();
-    m.openTooltip();
+  const lines = group.sales.slice(0, 4).map((x) => `${gbp.format(x.price)} <span class="muted">${esc(TYPE_LABELS[x.type])} · ${esc(fmtDate(x.date))}</span>`);
+  if (count > lines.length) lines.push(`<span class="muted">and ${count - lines.length} more</span>`);
+  return `<strong>${count} sales at ${esc(group.postcode)}</strong> · median ${gbp.format(group.price)}<br>${lines.join('<br>')}`;
+}
+
+map.on('zoomend', () => {
+  const style = saleDotStyle();
+  layers.sales.eachLayer((m) => m !== highlighted && m.setStyle(style));
+});
+
+/** Pick out the dot holding a sale; `named` makes its label about that sale alone. */
+function highlightSale(id, named = true) {
+  const m = (id && saleMarkers.get(id)) || null;
+  if (highlighted && highlighted !== m) {
+    highlighted.setStyle(saleDotStyle());
+    highlighted.setTooltipContent(saleTooltip(highlighted.group));
+    highlighted.closeTooltip();
   }
+  highlighted = m;
+  if (!m) return;
+  m.setStyle({ radius: Math.max(9, saleDotRadius(map.getZoom()) + 3), weight: 2.5, color: '#18212d' });
+  m.bringToFront();
+  m.setTooltipContent(saleTooltip(m.group, named ? m.group.sales.find((x) => x.id === id) : undefined));
+  m.openTooltip();
 }
 
 function focusSale(id, fromList) {
   state.activeSale = id;
+  if (!fromList) showInList(id);
   document.querySelectorAll('.sale.active').forEach((el) => el.classList.remove('active'));
   const li = document.querySelector(`.sale[data-id="${CSS.escape(id)}"]`);
   li?.classList.add('active');
   if (!fromList) li?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const m = saleMarkers.get(id);
   if (m && fromList) map.panTo(m.getLatLng());
-  highlightSale(id);
+  highlightSale(id, fromList);
+}
+
+/** Lengthen the list of sales far enough to include one picked on the map. */
+function showInList(id) {
+  const at = filteredSales().findIndex((x) => x.id === id);
+  const school = selectedSchool();
+  if (at < state.salesShown || !school) return;
+  state.salesShown = Math.ceil((at + 1) / 60) * 60;
+  renderSales(school);
 }
 
 // ---------------------------------------------------------------------------

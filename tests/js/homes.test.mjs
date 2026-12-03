@@ -8,6 +8,8 @@ import {
   monthsAgo,
   parseSparqlSales,
   recentSales,
+  saleDotRadius,
+  salesByPostcode,
   salesQuery,
   sampleCircle,
   summarisePrices,
@@ -181,4 +183,21 @@ test('postcodes that are not shaped like postcodes are never put in a query', as
   await recentSales(...SCHOOL, 400, 12, { fetchFn });
   assert.ok(calls.sparql[0].includes('"SW11 6PR"'));
   assert.ok(!calls.sparql[0].includes('DROP'));
+});
+
+test('sales at one postcode share a dot, priced at the median of its market sales', () => {
+  const at = (id, postcode, price, standard = true) => ({ id, postcode, price, standard, lat: 51.4, lng: -0.1 });
+  const groups = salesByPostcode([at('a', 'SE22 0AE', 590000), at('b', 'SE22 0AA', 975000), at('c', 'SE22 0AE', 10000, false), at('d', 'SE22 0AE', 610000)]);
+  assert.deepEqual(groups.map((g) => g.postcode), ['SE22 0AE', 'SE22 0AA']);
+  assert.deepEqual(groups[0].sales.map((s) => s.id), ['a', 'c', 'd']); // the order given
+  assert.equal(groups[0].price, 600000); // the non-market sale is left out of the median
+  assert.equal(groups[0].lat, 51.4);
+  assert.equal(salesByPostcode([at('e', 'SE22 0AB', 300000, false)])[0].price, 300000); // unless there is nothing else
+  assert.deepEqual(salesByPostcode([]), []);
+});
+
+test('sold-price dots grow as the map zooms in', () => {
+  const radii = [10, 13, 14, 15, 16, 18].map(saleDotRadius);
+  assert.deepEqual([...radii].sort((a, b) => a - b), radii);
+  assert.ok(radii[0] <= 2.5 && radii.at(-1) >= 6);
 });
