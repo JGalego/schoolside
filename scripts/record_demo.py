@@ -27,7 +27,11 @@ OUT = ROOT / "docs"
 SIZE = {"width": 1280, "height": 720}
 GIF_WIDTH = 800  # the width README readers see; wider is crisper but heavier
 GIF_FPS = 8
-GIF_COLOURS = 80  # map tiles are busy, so the palette is what keeps the file small
+GIF_COLOURS = 96  # map tiles are busy, so the palette is what keeps the file small
+GIF_HOLD = 180  # hundredths of a second on the last frame, before it starts again
+# The Ofsted levels and the price shades (web/colours.js). Each is a few dots among a lot of map,
+# too few to earn a place in a small palette: left to chance, red comes out olive.
+KEY_COLOURS = "0d7a4e 3ba55c 4872bd e39b0b d1433a 98a1ab bf8fd3 a266bd 8445a2 652a83 43175c".split()
 
 # A visible pointer and click ripple: Playwright's recordings do not show the mouse.
 CURSOR_JS = """
@@ -195,13 +199,15 @@ def convert(raw: Path, trim: float) -> None:
     # The GIF is made from the MP4, not the raw recording: the recorder's own compression makes
     # still frames shimmer, and a GIF pays for that in every frame. x264 smooths most of it away
     # and mpdecimate drops the frames in which nothing moved (their time goes to the frame before).
+    # Blocks of the key's colours, painted only on the copy the palette is chosen from.
+    blocks = ",".join(f"drawbox=x={i * 72}:y=0:w=72:h=72:color=0x{c}:t=fill" for i, c in enumerate(KEY_COLOURS))
     palette = (
         f"fps={GIF_FPS},mpdecimate,scale={GIF_WIDTH}:-1:flags=lanczos,split[a][b];"
-        f"[a]palettegen=max_colors={GIF_COLOURS}:stats_mode=diff[p];"
+        f"[a]{blocks},palettegen=max_colors={GIF_COLOURS}:stats_mode=full[p];"
         "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
     )
     subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf", palette, "-fps_mode", "vfr", "-loop", "0", str(gif)],
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf", palette, "-fps_mode", "vfr", "-final_delay", str(GIF_HOLD), "-loop", "0", str(gif)],
         check=True,
     )
     for f in (mp4, gif):
