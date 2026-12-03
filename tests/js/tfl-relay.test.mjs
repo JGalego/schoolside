@@ -5,7 +5,7 @@ import relay from '../../worker/relay.mjs';
 import { handleTfl, tflUrl } from '../../worker/tfl.mjs';
 import { JourneyClient, journeyUrl, modesFor } from '../../web/journey.js';
 
-const ORIGIN = 'https://jgalego.github.io';
+const ORIGIN = 'https://schoolside.co.uk';
 const RELAY = 'https://relay.test';
 const HOME = { lat: 51.4313, lng: -0.1481 };
 const WORK = { lat: 51.5033, lng: -0.0871 };

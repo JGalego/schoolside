@@ -5,7 +5,7 @@
   "compatibility_date": "2026-05-01",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "ALLOWED_ORIGIN": "https://jgalego.github.io",
+    "ALLOWED_ORIGIN": "https://schoolside.co.uk",
     "REPO": "JGalego/schoolside",
     "DAILY_LIMIT": "20",
     // From your GitHub App (neither is secret).

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { appJwt, handle, issueBody, safeTitle } from '../../worker/relay.mjs';
 
-const ORIGIN = 'https://jgalego.github.io';
+const ORIGIN = 'https://schoolside.co.uk';
 // PKCS#1, the "BEGIN RSA PRIVATE KEY" form.
 const keys = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -13,7 +13,7 @@ const keys = generateKeyPairSync('rsa', {
 });
 const NOW = Date.parse('2026-12-03T12:00:00Z');
 
-function setup({ human = { success: true, action: 'feedback', hostname: 'jgalego.github.io' }, recent = [], visitor = true, everyone = true, fail = false } = {}) {
+function setup({ human = { success: true, action: 'feedback', hostname: 'schoolside.co.uk' }, recent = [], visitor = true, everyone = true, fail = false } = {}) {
   const calls = [];
   const env = {
     ALLOWED_ORIGIN: ORIGIN, REPO: 'o/r', DAILY_LIMIT: '2', GITHUB_CLIENT_ID: 'Iv1.x', GITHUB_INSTALLATION_ID: '7',
@@ -86,7 +86,7 @@ test('other origins, bad input and failed checks never reach GitHub', async () =
     [{ everyone: false }, good, {}, 429],
     [{ human: { success: false } }, good, {}, 403],
     [{ human: { success: true, action: 'feedback', hostname: 'evil.test' } }, good, {}, 403],
-    [{ human: { success: true, action: 'login', hostname: 'jgalego.github.io' } }, good, {}, 403],
+    [{ human: { success: true, action: 'login', hostname: 'schoolside.co.uk' } }, good, {}, 403],
   ];
   for (const [options, body, request, status] of cases) {
     const { calls, send } = setup(options);
