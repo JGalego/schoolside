@@ -51,7 +51,12 @@ jobs:
             data/results_london.json
           key: dfe-yearly-${{ github.run_id }}
           restore-keys: dfe-yearly-
-      - name: Download the open data and build web/data/ and web/api/
+      # The address the site is published at, for the school pages, the sitemap and link previews.
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Download the open data and build web/data/, web/api/ and the school pages
+        env:
+          HOME_SCHOOL_SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: uv run python -m home_school.build
       - name: Walk through the built site in a browser
         # The runner already has the system libraries Chromium needs. Asking for them again
@@ -59,8 +64,6 @@ jobs:
         run: |
           uv run --with playwright playwright install --only-shell --no-progress chromium
           uv run --with playwright python scripts/smoke_test.py
-      - id: pages
-        uses: actions/configure-pages@v5
       - id: changed
         name: Is the built site different from the live one?
         env:

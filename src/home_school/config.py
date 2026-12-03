@@ -14,6 +14,10 @@ WEB_DIR = Path(os.environ.get("HOME_SCHOOL_WEB_DIR", Path.cwd() / "web")).resolv
 # Cached datasets older than this are downloaded again when the site is built.
 REFRESH_AFTER_DAYS = int(os.environ.get("HOME_SCHOOL_REFRESH_DAYS", "7"))
 
+# Where the site is published: the school pages, the sitemap and link previews need full
+# addresses. The Pages workflow passes its own, so a fork gets its own too.
+SITE_URL = (os.environ.get("HOME_SCHOOL_SITE_URL") or "https://jgalego.github.io/schoolside/").rstrip("/") + "/"
+
 USER_AGENT = "home-school/0.1 (personal London school and housing research tool)"
 
 # DfE "Get Information about Schools" daily extract of every establishment in England.

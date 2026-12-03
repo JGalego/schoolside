@@ -1,0 +1,26 @@
+/* The plain pages for each school and borough (written by src/home_school/pages.py). */
+:root { --ink: #1c2430; --muted: #5b6472; --line: #e3e5df; --bg: #f5f6f2; --accent: #1f3a5f; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+a { color: var(--accent); }
+header, main, footer { max-width: 760px; margin: 0 auto; padding: 0 18px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 14px; padding-bottom: 14px; font-size: 14px; }
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; text-decoration: none; color: var(--ink); }
+main { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding-top: 6px; padding-bottom: 18px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 16px 0 8px; }
+h2 { font-size: 18px; margin: 28px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3 { font-size: 15px; margin: 16px 0 4px; }
+p { margin: 6px 0; }
+.note { color: var(--muted); font-size: 14px; }
+.headline { font-size: 18px; }
+.cta { display: inline-block; margin: 8px 0 2px; padding: 11px 16px; border-radius: 9px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 6px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-weight: 500; padding-right: 14px; }
+td { text-align: right; font-weight: 600; }
+ul { padding-left: 20px; }
+.schools { list-style: none; padding: 0; }
+.schools li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.schools span { color: var(--muted); font-size: 14px; }
+footer { padding-top: 14px; padding-bottom: 30px; color: var(--muted); font-size: 13px; }
+@media (max-width: 800px) { main { border-radius: 0; border-width: 1px 0; } }

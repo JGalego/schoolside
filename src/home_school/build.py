@@ -3,7 +3,8 @@
 The site is plain files, so everything that needs the big downloads is done here, once:
 the London school register joined to Ofsted outcomes and DfE's application figures (with
 admissions guidance for each school) becomes `web/data/schools.json`, and the ONS borough rents become `web/data/rents.json`.
-The same data is also written as the public API in `web/api/v1/` (see `api.py`).
+The same data is also written as the public API in `web/api/v1/` (see `api.py`) and as a plain page
+per school in `web/school/`, with a sitemap (see `pages.py`).
 """
 
 from __future__ import annotations
@@ -26,11 +27,13 @@ from .config import (
     OFSTED_DATASET_PAGE,
     PERFORMANCE_URL,
     PROFILE_URL,
+    SITE_URL,
     USER_AGENT,
     WEB_DIR,
 )
 from .datasets import Datasets
 from .demand import Demand
+from .pages import PAGES_DIR, write_pages
 from .rents import Rents
 from .results import Results
 
@@ -108,7 +111,8 @@ async def build(data_dir: Path = DATA_DIR, web_dir: Path = WEB_DIR, *, force: bo
     # Rent figures are a nice-to-have: if ONS could not be reached the page says so.
     write_json(web_dir / "data" / RENTS_JSON, rents.payload())
     api_count = write_api(web_dir, payload, rents.payload())
-    return {"meta": payload["meta"], "rents": rents.payload(), "api_files": api_count}
+    page_count = write_pages(web_dir, payload, rents.payload(), SITE_URL)
+    return {"meta": payload["meta"], "rents": rents.payload(), "api_files": api_count, "pages": page_count}
 
 
 def main() -> int:
@@ -135,6 +139,7 @@ def main() -> int:
         print(f"Warning: {rents.get('message')}")
     print(f"Wrote {WEB_DIR / 'data'}")
     print(f"Wrote {result['api_files']} API files to {WEB_DIR / API_DIR}")
+    print(f"Wrote {result['pages']} school pages to {WEB_DIR / PAGES_DIR}, with a sitemap")
     return 0
 
 

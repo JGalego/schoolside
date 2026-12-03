@@ -111,3 +111,18 @@ def test_the_api_is_compared_through_its_index_alone(tmp_path, live):
 
     built = add_api(make_site(tmp_path / "built2"), content_hash="sha256:b")
     assert site_changed.differences(url, built) == ["changed: api/v1/index.json"]
+
+
+def test_the_school_pages_are_compared_by_their_hash(tmp_path, live):
+    root, url = live
+
+    def add_pages(site, digest, page):
+        (site / "school" / "1").mkdir(parents=True, exist_ok=True)
+        (site / "school" / "1" / "index.html").write_text(page)
+        (site / "school" / "content.json").write_text(json.dumps({"content_hash": digest}))
+        return site
+
+    add_pages(root, "sha256:a", "<html>one</html>")
+    # Only the manifest is fetched: a page that differs under the same hash is not even looked at.
+    assert site_changed.differences(url, add_pages(make_site(tmp_path / "built"), "sha256:a", "<html>two</html>")) == []
+    assert site_changed.differences(url, add_pages(make_site(tmp_path / "built2"), "sha256:b", "<html>two</html>")) == ["changed: school/content.json"]

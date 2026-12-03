@@ -13,6 +13,10 @@ run: _data
 build:
     uv run python -m home_school.build
 
+# Rewrite the school pages and sitemap from the data already built
+pages: _data
+    uv run python -m home_school.pages
+
 # Download the school register, Ofsted outcomes and ONS rents again, then rebuild web/data/ and web/api/
 refresh:
     uv run python -m home_school.build --force
@@ -25,7 +29,7 @@ test:
 # Delete downloaded data and the generated web/data/ and web/api/ (your school list lives in your browser, so it is kept)
 clean-cache:
     rm -f data/london_schools.json data/ofsted_london.json data/rents_london.json
-    rm -rf data/raw web/data web/api
+    rm -rf data/raw web/data web/api web/school web/sitemap.xml
 
 # Walk through the site in a real browser, with the outside services faked (needs Chrome or `playwright install chromium`)
 smoke: _data
@@ -38,6 +42,10 @@ boroughs:
 # Rebuild the Tube map (web/tube.json) from Transport for London's open data
 tube:
     uv run python scripts/build_tube.py
+
+# Redraw web/preview.png, the picture that link previews show (needs Chrome or `playwright install chromium`)
+preview:
+    uv run --with playwright python scripts/build_preview.py
 
 # Re-record docs/demo.mp4 and docs/demo.gif (needs ffmpeg, Chrome and an internet connection)
 demo: _data
@@ -53,4 +61,4 @@ export-shortlist:
 
 [private]
 _data:
-    @test -f web/data/schools.json -a -f web/api/v1/index.json || just build
+    @test -f web/data/schools.json -a -f web/api/v1/index.json -a -f web/school/content.json || just build

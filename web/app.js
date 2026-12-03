@@ -1442,13 +1442,17 @@ $('#share-btn').addEventListener('click', shareList);
 let pendingShare = null; // { schools, fresh, unknown } for a shared link that has not been dealt with
 
 function checkSharedLink() {
-  const urns = parseShareHash(location.hash);
+  // `#school-{urn}` is a school's own address, as its page (web/school/) and this view use it.
+  const one = Number((location.hash.match(/^#school-(\d+)$/) || [])[1]);
+  if (one && db.has(one)) return void (state.selected !== one && select(one));
+  const urns = one ? (db.schools.has(one) ? [one] : null) : parseShareHash(location.hash);
   if (!urns) return;
   const schools = urns.filter((u) => db.schools.has(u)).map((u) => db.schools.get(u));
   pendingShare = {
     schools,
     fresh: schools.filter((s) => !db.has(s.urn)),
     unknown: urns.length - schools.length,
+    one, // followed a link to one school rather than being sent a list
   };
   if (state.selected) showList(); // the banner lives in the list view
   renderShareBanner();
@@ -1457,7 +1461,7 @@ window.addEventListener('hashchange', () => state.ready && checkSharedLink());
 
 function clearShareLink() {
   pendingShare = null;
-  if (parseShareHash(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  if (parseShareHash(location.hash) || /^#school-\d+$/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   renderShareBanner();
 }
 
@@ -1468,7 +1472,7 @@ function renderShareBanner() {
     box.innerHTML = '';
     return;
   }
-  const { schools, fresh, unknown } = pendingShare;
+  const { schools, fresh, unknown, one } = pendingShare;
   const shown = schools.slice(0, 6);
   const names = shown.map((s) => `<li>${esc(s.name)} <span class="muted">· ${esc(s.la)}</span></li>`).join('');
   const more = schools.length > shown.length ? `<li class="muted">and ${schools.length - shown.length} more</li>` : '';
@@ -1477,7 +1481,8 @@ function renderShareBanner() {
   let lead = `Someone shared ${n(schools.length)} with you.`;
   if (!schools.length) lead = 'This link has no schools that are still in the register.';
   else if (!fresh.length) lead = `Someone shared ${n(schools.length)} with you. They are all on your list already.`;
-  box.innerHTML = `<h2>Shared list</h2>
+  if (one) lead = 'Add this school to your list to see it on the map, with your commute and the homes around it.';
+  box.innerHTML = `<h2>${one ? 'A school you followed a link to' : 'Shared list'}</h2>
     <p>${lead}</p>
     ${schools.length ? `<ul>${names}${more}</ul>` : ''}${gone}
     <div class="row">
@@ -1491,10 +1496,12 @@ $('#share-banner').addEventListener('click', async (e) => {
   const act = e.target.closest('button')?.dataset.act;
   if (act === 'dismiss') clearShareLink();
   if (act === 'add' && pendingShare) {
+    const { one } = pendingShare;
     const { added } = db.addMany(pendingShare.fresh.map((s) => s.urn));
     clearShareLink();
     await loadSchools();
-    fitAll();
+    if (one) select(one);
+    else fitAll();
     toast(`Added ${added.length} school${added.length === 1 ? '' : 's'} to your list`, {
       label: 'Undo',
       icon: 'undo',

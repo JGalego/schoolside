@@ -393,6 +393,32 @@ def news(walk: Walk) -> None:
     page.context.close()
 
 
+def school_pages(walk: Walk) -> None:
+    print("A school's own page")
+    context = walk.browser.new_context(viewport={"width": 390, "height": 780})
+    context.route("**/*", outside_world)
+    page = context.new_page()
+    page.set_default_timeout(15_000)
+    page.on("pageerror", lambda e: walk.errors.append(f"page error: {e}"))
+    page.goto(walk.base + "school/137005/")
+    text = page.inner_text("main")
+    walk.ok("it reads without the app", all(part in text for part in ("Graveney School", "Ofsted", "Attainment 8", "How sought-after")))
+    styled = page.evaluate("getComputedStyle(document.querySelector('.cta')).backgroundColor") == "rgb(31, 58, 95)"
+    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    walk.ok(f"it is styled and fits a phone (overflow {overflow}px)", styled and overflow <= 0)
+    page.click(".cta")
+    page.wait_for_selector("#share-banner:not([hidden])")
+    walk.ok("its button leads into the app, which offers to add the school", "Graveney School" in page.inner_text("#share-banner"))
+    page.click("#share-banner [data-act='add']")
+    page.wait_for_selector("#detail-view:not([hidden])")
+    walk.ok("and then opens it", "Graveney School" in page.inner_text("#detail-view h2"))
+    page.goto(walk.base + "school/")
+    page.click("a[href='borough/wandsworth/']")
+    page.click("a[href='../../137005/']")
+    walk.ok("the borough lists lead to it too", page.url.endswith("/school/137005/"))
+    context.close()
+
+
 def shared_link(walk: Walk) -> None:
     print("A shared link")
     page = walk.open(path="#schools=137005,100054")
@@ -433,7 +459,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (first_visit, discover, commute, side_by_side, report, news, shared_link, phone):
+        for part in (first_visit, discover, commute, side_by_side, report, news, school_pages, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

@@ -37,6 +37,7 @@ A static web app for house-hunting around London schools. There is no server: it
 12. **Exam results**: for mainstream state schools, the share of pupils meeting the expected standard at the end of primary (with the higher standard and the reading and maths scores), or Attainment 8 and the share with grade 5 or above in English and maths at GCSE (with the latest Progress 8). Each sits beside London's middle school and the two years before, in a *Results* section of the school's page and a column of the side-by-side table.
 13. **A report to print or save as a PDF**: *Report* (above your list) puts everything about your schools into one document: a map with a numbered dot for each school, the side-by-side table, a page for each school (inspection grades, exam results, admissions and how sought-after it was, homes sold nearby and the borough's rents, your notes) and a last page with the sources and what to keep in mind when reading them. It looks up the sold prices it does not have yet and shows how far it has got. Your home, your work and the commutes are left out unless you tick the box, so the report is safe to pass on. The map is drawn from the borough outlines, with no map tiles, so it prints crisply. *Print* on a school's own page makes the same thing for that school alone, on one sheet to take to an open day.
 14. **New since your last visit**: when the data behind a school on your list has changed since you last opened the app (a new inspection, this year's exam results, new application figures, a new name), a note at the top says what is new and what it was before. *Got it* puts it away until the next change.
+15. **A page for every school**: the build also writes a plain page for each school and each borough ([London schools by borough](https://jgalego.github.io/schoolside/school/)), with the same figures, a few nearby schools and a button that opens the school in the app. They read without JavaScript, preview properly when a link is shared, and are listed in [`sitemap.xml`](https://jgalego.github.io/schoolside/sitemap.xml).
 
 **Feedback** (top right) takes a fault, wrong information, an idea, a question or some love, with questions to suit each, and files it as an issue in this repository. Visitors use their own GitHub account, or send it anonymously once the small [relay](worker/README.md) is deployed. The GitHub icon beside it leads to the code.
 
@@ -95,6 +96,8 @@ Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first
 | `just run` | Serve `web/` (building the data first if it is missing) |
 | `just build` | Download the open data and write `web/data/` and `web/api/` |
 | `just refresh` | The same, ignoring cached downloads |
+| `just pages` | Rewrite the school pages and sitemap from the data already built |
+| `just preview` | Redraw `web/preview.png`, the picture that link previews show |
 | `just test` | Run the Python and JavaScript tests |
 | `just smoke` | Walk through the site in a real browser (search, paste a list, layers, a school's page, finding schools with filters, commute, the side-by-side table, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
@@ -111,6 +114,8 @@ Edits to `web/` show up on a browser refresh. Changes to the Python code need `j
 It only **deploys when that would change something**. Pushes that touch only Markdown or `docs/` do not start the workflow at all. Every other run still tests and builds, then `scripts/site_changed.py` compares each built file with the live site (ignoring the data's build timestamp; the API files are compared through the hash in their `index.json`) and skips the deploy if they are identical, which is what happens to a weekly run when no new data has been published, or to a change to the tests alone. If the live site cannot be reached it deploys. A manual run (**Actions → Run workflow**) always deploys.
 
 One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. The site is then at `https://<user>.github.io/<repo>/`. Every link in the page is relative, so it works under that sub-path.
+
+To have search engines find the school pages sooner, submit `https://<user>.github.io/<repo>/sitemap.xml` in [Google Search Console](https://search.google.com/search-console) (and Bing Webmaster Tools if you like). A `robots.txt` would not be read from a project site's folder, so there is none. The workflow gives the build the site's own address, so a fork's pages point at the fork; `web/index.html` has the original address in its `canonical` and `og:` tags.
 
 ## Your list lives in your browser
 
@@ -173,6 +178,8 @@ Contains public sector information licensed under the Open Government Licence v3
   - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `boroughs.geojson`: borough boundaries and label points.
+  - `school.css`: the style of the school and borough pages; `preview.png`: the picture link previews show.
+  - `school/` and `sitemap.xml`: those pages and their list, written by the build and not committed.
   - `tube.js`, `tube.json`: the Tube map layer and its stations and lines.
   - `logos/`: the icons shown beside links to outside services.
   - `data/`, `api/`: generated by the build, not committed.
@@ -189,6 +196,7 @@ Contains public sector information licensed under the Open Government Licence v3
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
 - `scripts/build_tube.py`: builds `web/tube.json` from TfL.
 - `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.
+- `src/home_school/pages.py`: the school and borough pages and the sitemap; `scripts/build_preview.py` draws the preview picture.
 - `scripts/smoke_test.py`: the browser walk-through that runs before every deploy (`just smoke`).
 - `scripts/record_demo.py`: records the walkthrough in `docs/` (`just demo`).
 - `tests/`: `pytest` for the build, `node --test tests/js/*.test.mjs` for the browser modules.

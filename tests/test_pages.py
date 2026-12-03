@@ -1,0 +1,114 @@
+import json
+import re
+from xml.dom import minidom
+
+import pytest
+
+from home_school import build, pages
+from home_school.datasets import Datasets
+
+SITE = "https://example.test/schoolside/"
+RENTS = {"state": "ready", "month": "2026-10", "boroughs": {"Wandsworth": {"all": 2651, "beds": {"1": 1950, "3": 2831}}}}
+
+
+def payload_for(schools, built_at="2026-12-01T10:00:00+00:00"):
+    data = Datasets(None, None)
+    data.gias_date, data.ofsted_as_at = "2026-11-30", "31 October 2026"
+    data.load_records(schools, {})
+    payload = build.schools_payload(data)
+    payload["meta"]["built_at"] = built_at
+    return payload
+
+
+@pytest.fixture
+def payload(schools):
+    made = payload_for(schools)
+    graveney = next(s for s in made["schools"] if s["urn"] == 100007)
+    graveney["results"] = {"ks4": {"year": 2026, "attainment8": 61.6, "grade5": 77.1, "history": [], "progress8": {"year": 2024, "score": -0.3}}}
+    graveney["demand"] = [{"entry": "7", "year": 2026, "first_preferences": 619, "places_offered": 282, "all_preferences": 1790}]
+    made["meta"]["results"] = {"ks4": {"year": 2026, "provisional": True, "median": {"attainment8": 50.5}}}
+    return made
+
+
+def test_every_school_and_borough_has_a_page_and_the_sitemap_lists_them(payload):
+    files = pages.page_files(payload, RENTS, SITE)
+    assert all(f"school/{s['urn']}/index.html" in files for s in payload["schools"])
+    assert "school/borough/wandsworth/index.html" in files and "school/index.html" in files
+    sitemap = minidom.parseString(files["sitemap.xml"])
+    urls = [node.firstChild.data for node in sitemap.getElementsByTagName("loc")]
+    assert urls[0] == SITE
+    assert f"{SITE}school/100007/" in urls and f"{SITE}school/borough/wandsworth/" in urls and f"{SITE}school/" in urls
+    assert len(urls) == len(set(urls)) == len([f for f in files if f.endswith(".html")]) + 1
+
+
+def test_a_school_page_says_what_the_app_says(payload):
+    page = pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
+    assert "<title>Graveney School, Wandsworth · Schoolside</title>" in page
+    assert f'<link rel="canonical" href="{SITE}school/100007/">' in page
+    assert f'<meta property="og:image" content="{SITE}preview.png">' in page
+    assert 'href="../../#school-100007"' in page  # into the app
+    assert "GCSEs (key stage 4), 2026, provisional" in page and "61.6" in page and "-0.30" in page
+    assert "Year 7, September 2026" in page and "2.2" in page
+    assert "£2,651 a month" in page and "Three bedrooms" in page
+    assert 'href="../borough/wandsworth/"' in page
+    assert 'href="../100002/"' in page  # the other secondary is its neighbour
+    assert 'href="../100006/"' not in page  # a primary is not
+
+
+def test_the_description_is_a_sentence_or_two(payload):
+    graveney = next(s for s in payload["schools"] if s["urn"] == 100007)
+    assert pages.description(graveney) == (
+        "Secondary school in Wandsworth, ages 4–11. Attainment 8 of 61.6 (2026). 2.2 first choices per Year 7 place."
+    )
+
+
+def test_relative_links_all_lead_somewhere(payload):
+    files = pages.page_files(payload, RENTS, SITE)
+    committed = {"", "favicon.svg", "school.css"}
+    for path, body in files.items():
+        if not path.endswith(".html"):
+            continue
+        folder = path.split("/")[:-1]
+        for target in re.findall(r'(?:href|src)="(?!https?:)([^"]*)"', body):
+            parts = list(folder)
+            for part in target.split("#")[0].split("/"):
+                if part == "..":
+                    parts.pop()
+                elif part:
+                    parts.append(part)
+            found = "/".join(parts)
+            if target.split("#")[0].endswith("/") and found:
+                found += "/index.html"
+            assert found in files or found in committed, f"{path} links to {target}"
+
+
+def test_text_from_the_data_is_escaped_and_odd_addresses_are_dropped(schools):
+    schools[0]["name"] = 'A <script>alert("x")</script> & School'
+    schools[0]["website"] = "javascript:alert(1)"
+    page = pages.page_files(payload_for(schools), RENTS, SITE)[f"school/{schools[0]['urn']}/index.html"]
+    assert "<script" not in page and "&lt;script&gt;" in page
+    assert "javascript:" not in page
+
+
+def test_without_rents_or_a_location_the_page_still_stands(schools):
+    schools[0]["lat"] = schools[0]["lng"] = None
+    page = pages.page_files(payload_for(schools), {"state": "error"}, SITE)[f"school/{schools[0]['urn']}/index.html"]
+    assert "Renting in the borough" not in page and "<h1>" in page
+
+
+def test_the_pages_change_only_when_the_data_does(schools):
+    first = pages.page_files(payload_for(schools), RENTS, SITE)
+    later = pages.page_files(payload_for(schools, built_at="2026-12-08T05:23:00+00:00"), RENTS, SITE)
+    assert first == later
+    schools[0]["pupils"] = 401
+    changed = pages.page_files(payload_for(schools), RENTS, SITE)
+    assert changed["school/content.json"] != first["school/content.json"]
+
+
+def test_writing_replaces_the_pages_of_the_last_build(tmp_path, schools):
+    assert pages.write_pages(tmp_path, payload_for(schools), RENTS, SITE) == 7
+    assert (tmp_path / "school" / "100001" / "index.html").is_file() and (tmp_path / "sitemap.xml").is_file()
+    assert json.loads((tmp_path / "school" / "content.json").read_text())["pages"] == 7
+    pages.write_pages(tmp_path, payload_for(schools[1:]), RENTS, SITE)
+    assert not (tmp_path / "school" / "100001").exists()  # a school that closed does not linger
+    assert not (tmp_path / "school.tmp").exists()

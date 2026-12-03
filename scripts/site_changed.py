@@ -5,8 +5,8 @@ reasons on stderr. The Pages workflow uses it so that a weekly run with no new d
 that does not touch the site, does not redeploy an identical copy.
 
 Every file in web/ is compared with the same file on the live site, except the thousands of
-API files under web/api/v1/: its index.json holds a hash of all the others, so comparing that
-one covers them. Only `built_at`, the time the data files were generated, is ignored, because it
+API files under web/api/v1/ and school pages under web/school/: api/v1/index.json and
+school/content.json each hold a hash of all the others, so comparing those covers them. Only `built_at`, the time the data files were generated, is ignored, because it
 differs on every build. If the live site
 cannot be reached, or a file is missing there, the answer is true: deploying is the safe default.
 
@@ -24,6 +24,10 @@ from pathlib import Path
 
 API_PREFIX = "api/v1/"
 API_INDEX = f"{API_PREFIX}index.json"
+PAGES_PREFIX = "school/"
+PAGES_MANIFEST = f"{PAGES_PREFIX}content.json"
+# Folders of thousands of generated files, each with one file that holds a hash of the rest.
+HASHED = {API_PREFIX: API_INDEX, PAGES_PREFIX: PAGES_MANIFEST}
 STAMPED_FILES = {"data/schools.json", API_INDEX}  # the files that record when they were built
 
 
@@ -56,11 +60,11 @@ def differences(base_url: str, web_dir: Path, get=fetch) -> list[str]:
     if get(f"{base}/index.html?nocache={nonce}") is None:
         return ["the live site could not be fetched"]  # no point asking for every file in turn
     reasons = []
-    hashed = (web_dir / API_INDEX).is_file()
+    hashed = {prefix: index for prefix, index in HASHED.items() if (web_dir / index).is_file()}
     for path in sorted(p for p in web_dir.rglob("*") if p.is_file()):
         rel = path.relative_to(web_dir).as_posix()
-        if hashed and rel.startswith(API_PREFIX) and rel != API_INDEX:
-            continue  # covered by the hash in the index
+        if any(rel.startswith(prefix) and rel != index for prefix, index in hashed.items()):
+            continue  # covered by the hash in that folder's index
         live = get(f"{base}/{rel}?nocache={nonce}")
         if live is None:
             reasons.append(f"not on the live site: {rel}")
