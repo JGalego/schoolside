@@ -57,6 +57,20 @@ def test_a_school_page_says_what_the_app_says(payload):
     assert 'href="../100006/"' not in page  # a primary is not
 
 
+def test_a_school_page_tags_the_school_with_icons(payload):
+    graveney = next(s for s in payload["schools"] if s["urn"] == 100007)
+    graveney.update(gender="Girls", religion="Church of England")
+    page = pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
+    chips = page[page.index('<ul class="chips">'):page.index('<p class="actions">')]
+    tags = re.findall(r'<li><svg class="icon"[^>]*>(.*?)</svg>([^<]+)</li>', chips)
+    assert [text for _, text in tags] == ["Secondary school", "Ages 4–11", "Girls", "Church of England"]
+    assert len({drawing for drawing, _ in tags}) == 4
+    assert "See it on the map</a>" in page
+    graveney.update(gender="Not applicable", religion="Does not apply")
+    chips = pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
+    assert chips[chips.index('<ul class="chips">'):chips.index('<p class="actions">')].count("<li>") == 2
+
+
 def test_a_school_page_leads_with_the_main_figures(payload):
     page = pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
     glance = page[page.index('<ul class="glance">'):page.index('<div class="two">')]

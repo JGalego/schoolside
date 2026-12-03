@@ -53,7 +53,10 @@ ICONS = {
     'route': '<circle cx="5" cy="15" r="2"/><circle cx="15" cy="5" r="2"/><path d="M7 15h4.5a2.5 2.5 0 0 0 0-5h-3a2.5 2.5 0 0 1 0-5H13"/>',
     'globe': '<circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.2 2 3.3 4.4 3.3 7.2s-1.1 5.2-3.3 7.2c-2.2-2-3.3-4.4-3.3-7.2S7.8 4.8 10 2.8Z"/>',
     'ext': '<path d="M11 3h6v6h-1.5V5.56l-6.47 6.47-1.06-1.06 6.47-6.47H11V3ZM4 5.5C4 4.67 4.67 4 5.5 4H9v1.5H5.5v9h9V11H16v3.5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z"/>',
-    # for the census figures: only these pages have them
+    # for the census figures and a school's tags: only these pages have them
+    'school': '<path d="M2 7.6 10 4l8 3.6-8 3.6Z"/><path d="M5.4 9.3v4.2c1.2 1.3 2.8 2 4.6 2s3.4-.7 4.6-2V9.3M18 7.6v4.9"/>',
+    'person': '<circle cx="10" cy="6.4" r="3"/><path d="M4.5 17c0-3.4 2.4-5.6 5.5-5.6s5.5 2.2 5.5 5.6"/>',
+    'book': '<path d="M10 5.6C8.4 4.4 6.2 4 3 4v11.2c3.2 0 5.4.4 7 1.6 1.6-1.2 3.8-1.6 7-1.6V4c-3.2 0-5.4.4-7 1.6ZM10 5.6v11.2"/>',
     'people': '<circle cx="7.5" cy="6.5" r="2.8"/><path d="M2.5 16.5c0-3 2.2-5 5-5s5 2 5 5M13 4a2.7 2.7 0 0 1 0 5.2M14.8 11.8c1.7.7 2.7 2.4 2.7 4.7"/>',
     'child': '<circle cx="10" cy="5" r="2.6"/><path d="M5 10.2 10 9.4l5 .8M10 9.4v4.4M10 13.8l-2.8 3.7M10 13.8l2.8 3.7"/>',
     'family': '<circle cx="6.5" cy="5" r="2.4"/><path d="M2.8 17v-4.3a3.7 3.7 0 0 1 7.4 0V17"/><circle cx="14.5" cy="9.6" r="1.9"/><path d="M12 17v-1.3a2.5 2.5 0 0 1 5 0V17"/>',
@@ -468,9 +471,12 @@ def nearest_neighbours(schools: list[dict], count: int = NEARBY) -> dict[int, li
 def school_page(s: dict, *, meta: dict, rents: dict, nearby: list, site: str, london: LondonMap | None = None) -> str:
     root = "../../"
     slug = council_slug(s["la"]) if s.get("la") else None
+    gender = s.get("gender") if s.get("gender") != "Not applicable" else None
     facts = [
-        _kind_of_school(s), _ages(s).capitalize(), s.get("gender") if s.get("gender") != "Mixed" else "Mixed",
-        s.get("religion") if s.get("religion") not in (None, "None", "Does not apply") else None,
+        ("school", _kind_of_school(s)),
+        ("child", _ages(s).capitalize()),
+        ("people" if gender == "Mixed" else "person", gender),
+        ("book", s.get("religion") if s.get("religion") not in (None, "None", "Does not apply") else None),
     ]
     size = [
         ("Type", s.get("type")),
@@ -485,7 +491,7 @@ def school_page(s: dict, *, meta: dict, rents: dict, nearby: list, site: str, lo
         _button(links.get("gias"), "DfE record"),
     )))
     website = _button(s.get("website"), "School website", "ghost", "globe")
-    chips = "".join(f"<li>{_text(f)}</li>" for f in facts if f)
+    chips = "".join(f"<li>{_icon(icon)}{_text(fact)}</li>" for icon, fact in facts if fact)
     crumbs = f'<p class="crumbs"><a href="../">London</a> <span>›</span> <a href="../borough/{slug}/">{_text(s["la"])}</a></p>' if slug else ""
     figure = ""
     if london and s.get("la") in london.paths and s.get("lat") is not None:
@@ -495,7 +501,7 @@ def school_page(s: dict, *, meta: dict, rents: dict, nearby: list, site: str, lo
 <h1>{_text(s['name'])}</h1>
 <p class="address">{_icon("marker")}{_text(_address(s))}</p>
 <ul class="chips">{chips}</ul>
-<p class="actions"><a class="cta" href="{root}{MAP_PAGE}#school-{s["urn"]}">{_icon("map")}See it on the map, with your commute and the homes nearby</a>{website}</p>
+<p class="actions"><a class="cta" href="{root}{MAP_PAGE}#school-{s["urn"]}">{_icon("map")}See it on the map</a>{website}</p>
 </div>
 {figure}"""
     isi = (s.get("ofsted") or {}).get("inspectorate") == "ISI"
