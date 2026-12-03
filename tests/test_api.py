@@ -41,7 +41,7 @@ def test_v1_fields_are_a_contract(schools):
         "urn", "name", "borough", "type", "type_group", "phase", "phase_group", "age_low", "age_high",
         "gender", "religion", "admissions", "nursery", "sixth_form", "pupils", "capacity", "fsm_pct",
         "street", "locality", "address3", "town", "postcode", "ward", "lat", "lng",
-        "website", "phone", "head", "trust", "inspectorate", "ofsted", "admission", "links", "demand",
+        "website", "phone", "head", "trust", "inspectorate", "ofsted", "admission", "links", "demand", "results",
     }
     assert set(read(files, "schools.json")["schools"][0]) == {
         "urn", "name", "borough", "phase_group", "type", "postcode", "lat", "lng",

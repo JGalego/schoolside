@@ -32,12 +32,15 @@ from .config import (
 from .datasets import Datasets
 from .demand import Demand
 from .rents import Rents
+from .results import Results
 
 SCHOOLS_JSON = "schools.json"
 RENTS_JSON = "rents.json"
 
 
-def school_record(school: dict, ofsted_summary: dict | None, demand: list[dict] | None = None) -> dict:
+def school_record(
+    school: dict, ofsted_summary: dict | None, demand: list[dict] | None = None, results: dict | None = None
+) -> dict:
     """Everything the page shows about one school."""
     urn = school["urn"]
     has_profile = school.get("type") not in NO_PROFILE_TYPES
@@ -46,6 +49,7 @@ def school_record(school: dict, ofsted_summary: dict | None, demand: list[dict] 
         "ofsted": ofsted_summary,
         "admission": admissions_info(school),
         "demand": demand,  # applications and offers for each intake, where DfE publishes them
+        "results": results,  # exam results by key stage, for mainstream state schools
         "links": {
             "gias": GIAS_SCHOOL_URL.format(urn=urn),
             "performance": PERFORMANCE_URL.format(urn=urn),
@@ -54,11 +58,15 @@ def school_record(school: dict, ofsted_summary: dict | None, demand: list[dict] 
     }
 
 
-def schools_payload(data: Datasets, built_at: datetime | None = None, demand: Demand | None = None) -> dict:
+def schools_payload(
+    data: Datasets, built_at: datetime | None = None, demand: Demand | None = None, results: Results | None = None
+) -> dict:
     built_at = built_at or datetime.now(timezone.utc)
     demand = demand or Demand(DATA_DIR, None)
+    results = results or Results(DATA_DIR, None)
     records = [
-        school_record(s, data.summaries.get(urn), demand.for_school(urn)) for urn, s in sorted(data.schools.items())
+        school_record(s, data.summaries.get(urn), demand.for_school(urn), results.for_school(s))
+        for urn, s in sorted(data.schools.items())
     ]
     return {
         "meta": {
@@ -68,7 +76,8 @@ def schools_payload(data: Datasets, built_at: datetime | None = None, demand: De
             "ofsted_as_at": data.ofsted_as_at,
             "ofsted_source": OFSTED_DATASET_PAGE,
             "demand": demand.meta(),
-            "warnings": [*data.warnings, *([demand.message] if demand.message else [])],
+            "results": results.meta(records),
+            "warnings": [*data.warnings, *([demand.message] if demand.message else []), *results.messages],
         },
         "schools": records,
     }
@@ -91,8 +100,10 @@ async def build(data_dir: Path = DATA_DIR, web_dir: Path = WEB_DIR, *, force: bo
         await rents.load(force=force)
         demand = Demand(data_dir, client)
         await demand.load(set(data.schools), force=force)
+        results = Results(data_dir, client)
+        await results.load(set(data.schools), force=force)
 
-    payload = schools_payload(data, demand=demand)
+    payload = schools_payload(data, demand=demand, results=results)
     write_json(web_dir / "data" / SCHOOLS_JSON, payload)
     # Rent figures are a nice-to-have: if ONS could not be reached the page says so.
     write_json(web_dir / "data" / RENTS_JSON, rents.payload())
@@ -114,6 +125,10 @@ def main() -> int:
         print(f"Warning: {w}")
     if meta["demand"]:
         print(f"Applications and offers for September {meta['demand']['year']} entry (DfE).")
+    for stage, what in (("ks2", "End-of-primary"), ("ks4", "GCSE")):
+        found = (meta["results"] or {}).get(stage)
+        if found:
+            print(f"{what} results of {found['year']} for {found['schools']} schools (DfE{', provisional' if found['provisional'] else ''}).")
     if rents.get("state") == "ready":
         print(f"Borough rents for {rents['month']} (ONS Price Index of Private Rents).")
     else:

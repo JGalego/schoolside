@@ -41,6 +41,16 @@ jobs:
         run: |
           uv run pytest -q
           node --test tests/js/*.test.mjs
+      # DfE's yearly files (applications, exam results) run to hundreds of megabytes. The build
+      # keeps what it needs from them in two small files, and downloads a big one again only when
+      # DfE has published a new one, so those two files are carried from run to run.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/demand_london.json
+            data/results_london.json
+          key: dfe-yearly-${{ github.run_id }}
+          restore-keys: dfe-yearly-
       - name: Download the open data and build web/data/ and web/api/
         run: uv run python -m home_school.build
       - name: Walk through the built site in a browser

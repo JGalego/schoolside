@@ -16,7 +16,7 @@ import shutil
 from pathlib import Path
 
 from .admissions import council_slug
-from .config import DEMAND_PAGE, GIAS_PAGE, ONS_BASE, PIPR_LANDING
+from .config import DEMAND_PAGE, GIAS_PAGE, KS2_PAGE, KS4_PAGE, ONS_BASE, PIPR_LANDING
 
 API_DIR = Path("api") / "v1"
 INDEX_JSON = "index.json"
@@ -26,7 +26,7 @@ SCHOOL_FIELDS = (
     "urn", "name", "borough", "type", "type_group", "phase", "phase_group", "age_low", "age_high",
     "gender", "religion", "admissions", "nursery", "sixth_form", "pupils", "capacity", "fsm_pct",
     "street", "locality", "address3", "town", "postcode", "ward", "lat", "lng",
-    "website", "phone", "head", "trust", "inspectorate", "ofsted", "admission", "links", "demand",
+    "website", "phone", "head", "trust", "inspectorate", "ofsted", "admission", "links", "demand", "results",
 )
 # The fields of one school in the lists (all schools, and a borough's schools).
 SUMMARY_FIELDS = ("urn", "name", "borough", "phase_group", "type", "postcode", "lat", "lng")
@@ -96,6 +96,7 @@ def api_files(payload: dict, rents: dict) -> dict[str, bytes]:
             "ofsted_as_at": meta["ofsted_as_at"],
             "rents_month": rents.get("month"),
             "demand_year": (meta.get("demand") or {}).get("year"),
+            "results_years": {stage: found["year"] for stage, found in (meta.get("results") or {}).items()},
             "warnings": meta["warnings"],
             "content_hash": f"sha256:{digest.hexdigest()}",
         },
@@ -113,6 +114,8 @@ def api_files(payload: dict, rents: dict) -> dict[str, bytes]:
             "schools": GIAS_PAGE,
             "ofsted": meta["ofsted_source"],
             "applications": DEMAND_PAGE,
+            "results_primary": KS2_PAGE,
+            "results_gcse": KS4_PAGE,
             "rents": f"{ONS_BASE}{PIPR_LANDING}",
         },
     })

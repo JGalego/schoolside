@@ -6,6 +6,7 @@ import { demandChips, demandDetail, demandGist } from './demand.js';
 import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
 import { ICONS } from './icons.js';
+import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { Notes } from './store.js';
 import { PREFERENCES, dropIndex, tableRows } from './table.js';
@@ -169,6 +170,8 @@ function renderStatus(s) {
   $('#src-gias').textContent = s.gias_date ? ` (register of ${fmtDate(s.gias_date)})` : '';
   $('#src-ofsted').textContent = s.ofsted_as_at ? ` (inspections as at ${s.ofsted_as_at})` : '';
   $('#src-demand').textContent = s.demand ? ` (entry in September ${s.demand.year})` : '';
+  const exams = [s.results?.ks2 && `primary ${s.results.ks2.year}`, s.results?.ks4 && `GCSE ${s.results.ks4.year}${s.results.ks4.provisional ? ', provisional' : ''}`].filter(Boolean);
+  $('#src-results').textContent = exams.length ? ` (${exams.join('; ')})` : '';
   if (s.ofsted_source) $('#src-ofsted-link').href = s.ofsted_source;
 }
 
@@ -964,6 +967,17 @@ function demandHtml(s) {
     <p class="note">DfE figures for national offer day: the families who named the school first, the places it offered, and the share of those families who got one. They show how sought-after the school was, not your own chances: who is offered a place depends on the admission rules (such as distance, siblings or faith), and waiting lists move afterwards.</p></div>`;
 }
 
+function resultsHtml(s) {
+  const blocks = stagesOf(s).map(([stage, figures]) => {
+    const d = resultDetail(stage, figures, db.meta.results?.[stage]);
+    return `<h4>${esc(d.title)}</h4>
+      <div class="stats">${d.tiles.map((t) => `<div class="stat"><div class="k">${esc(t.label)}</div><div class="v">${esc(t.value)}</div><div class="s">${esc(t.sub)}</div></div>`).join('')}</div>
+      ${[d.middle, d.trend, ...d.notes].filter(Boolean).map((line) => `<p class="note">${esc(line)}</p>`).join('')}`;
+  });
+  return `<div class="results">${blocks.join('')}
+    <p class="note">Results say as much about who goes to a school as about how it teaches, and in a small year group a few pupils move the figures a lot. ${textLink(s.links.performance, 'More on DfE’s performance pages')}</p></div>`;
+}
+
 function admissionHtml(s) {
   const a = s.admission;
   if (!a) return '';
@@ -1516,7 +1530,7 @@ function textLink(href, text, icon = '') {
 
 // A school's page is a stack of sections that fold down to one line each. Ofsted and homes start
 // open; the choice sticks from school to school once the user has opened or shut one.
-const SECTION_DEFAULTS = { ofsted: true, commute: () => commute.ready(), admissions: false, homes: true, notes: false };
+const SECTION_DEFAULTS = { ofsted: true, commute: () => commute.ready(), admissions: false, homes: true, notes: false, results: false };
 function sectionOpen(name) {
   const fallback = SECTION_DEFAULTS[name];
   return prefs.sections[name] ?? (typeof fallback === 'function' ? fallback() : fallback);
@@ -1565,6 +1579,7 @@ function renderDetail(s) {
       ${gov.length ? `<div class="links gov">${logo('govuk')}${gov.join('<span class="muted" aria-hidden="true">·</span>')}</div>` : ''}
     </div>
     ${sectionHtml('ofsted', isi ? 'Inspection' : 'Ofsted', ofstedChip(s), ofstedHtml(s))}
+    ${s.results ? sectionHtml('results', 'Results', esc(resultGist(s)), resultsHtml(s)) : ''}
     ${sectionHtml('commute', 'Commute')}
     ${s.admission ? sectionHtml('admissions', 'Admissions', esc([ADMISSION_GISTS[s.admission.kind], demandGist(s)].filter(Boolean).join(' · ')), admissionHtml(s)) : ''}
     ${sectionHtml('homes', 'Homes nearby', esc(homesGist()))}
@@ -2047,6 +2062,7 @@ function renderTable() {
     '<th class="c-rank"><span class="sr-only">Order</span></th>',
     '<th>School</th>',
     '<th>Ofsted</th>',
+    '<th>Results <span>primary tests or GCSEs</span></th>',
     '<th>Sought-after <span>first choices per place</span></th>',
     home ? '<th>From home <span>in a straight line</span></th>' : '',
     journeys ? '<th>Commute <span>home → school → work</span></th>' : '',
@@ -2071,6 +2087,7 @@ function renderTable() {
       </div></td>`,
       `<td class="c-name"><button type="button" class="linkish find-name" data-open title="Open this school">${esc(r.name)}</button><div class="muted small">${esc(r.about)}</div></td>`,
       cell('Ofsted', ofstedChip(school)),
+      cell('Results', resultHeadlines(school).map((h) => `<strong>${esc(h.value)}</strong><div class="muted small">${esc(h.label)}</div>`).join('') || dash),
       cell('First choices per place', r.demand.length ? r.demand.map((c) => `<div title="${esc(c.title)}">${esc(c.text.replace(' first choices per place', ''))}</div>`).join('') : dash),
       home ? cell('From home', r.miles == null ? dash : esc(milesText(r.miles))) : '',
       journeys
@@ -2114,7 +2131,7 @@ function renderTable() {
   if (!journeys) tools.push(`<span class="muted small">Pin your home and work under Commute to compare the journeys.</span>`);
   $('#table-tools').innerHTML = tools.join('');
   const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}.` : '';
-  $('#table-foot').innerHTML = `Ofsted outcomes to ${esc(db.meta.ofsted_as_at || 'n/a')}. First choices per place: DfE, entry in September ${esc(db.meta.demand?.year ?? 'n/a')}; a school can be oversubscribed with fewer first choices than places.${when} Sold prices: HM Land Registry. Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}. Schoolside, ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}.`;
+  $('#table-foot').innerHTML = `Ofsted outcomes to ${esc(db.meta.ofsted_as_at || 'n/a')}. Results: DfE; the expected standard is in reading, writing and maths at the end of primary, Attainment 8 is a GCSE points average. First choices per place: DfE, entry in September ${esc(db.meta.demand?.year ?? 'n/a')}; a school can be oversubscribed with fewer first choices than places.${when} Sold prices: HM Land Registry. Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}. Schoolside, ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}.`;
 
   if (caret) {
     const again = tableBox.querySelector(`textarea[data-note="${caret.urn}"]`);

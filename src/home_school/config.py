@@ -55,6 +55,14 @@ DEMAND_PAGE = (
     "primary-and-secondary-school-applications-and-offers"
 )
 
+# DfE's exam results: end-of-primary tests (key stage 2) and GCSEs (key stage 4). Each address
+# redirects to the publication's latest release; a release's "explore" page lists its data
+# sets, and a data set's CSV is at DATA_SET_CSV_URL.
+EES = "https://explore-education-statistics.service.gov.uk"
+KS2_PAGE = f"{EES}/find-statistics/key-stage-2-attainment"
+KS4_PAGE = f"{EES}/find-statistics/key-stage-4-performance"
+DATA_SET_CSV_URL = EES + "/data-catalogue/data-set/{id}/csv"
+
 # ONS Price Index of Private Rents: average monthly rent by London borough (open data, OGL v3.0).
 ONS_BASE = "https://www.ons.gov.uk"
 PIPR_LANDING = "/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics"
