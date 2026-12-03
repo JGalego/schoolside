@@ -162,7 +162,8 @@ def _head(*, title: str, summary: str, url: str, site: str, root: str) -> str:
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#1f3a5f">
+<meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181f" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="{root}favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{root}school.css">
 </head>
@@ -171,7 +172,7 @@ def _head(*, title: str, summary: str, url: str, site: str, root: str) -> str:
 
 
 def _top(root: str, hero: str) -> str:
-    """The navy band across the top of a page: the way home, then `hero`."""
+    """The top of a page: the way home, then `hero`."""
     return f"""<div class="band">
 <header class="wrap"><a class="brand" href="{root}"><img src="{root}favicon.svg" alt="" width="30" height="30">Schoolside</a><a class="all" href="{root}{PAGES_DIR}/">{_icon("list")}All schools by borough</a></header>
 </div>
@@ -238,12 +239,16 @@ class LondonMap:
         return "M" + "L".join(points) + "Z"
 
     def locator(self, name: str) -> str:
-        """The whole of London with one borough picked out, as a file of its own."""
+        """The whole of London with one borough picked out, as a file of its own.
+
+        A picture cannot see the page's stylesheet, so it carries its own colours, light and dark."""
+        dark = "@media screen and (prefers-color-scheme:dark){g{fill:#2d4d78;stroke:#14181f}g+path{fill:#9fc2ee;stroke:#14181f}}"
         others = "".join(f'<path d="{d}"/>' for borough, d in self.paths.items() if borough != name)
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 1012 {self.height + 12}" width="1012" height="{self.height + 12}">'
-            f'<g fill="#2d4d78" stroke="#7da2d4" stroke-width="2.5" stroke-linejoin="round">{others}</g>'
-            f'<path d="{self.paths.get(name, "")}" fill="#9fc2ee" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>\n'
+            f'<style>{dark}</style>'
+            f'<g fill="#d5e0ef" stroke="#f4f4f1" stroke-width="2.5" stroke-linejoin="round">{others}</g>'
+            f'<path d="{self.paths.get(name, "")}" fill="#1f3a5f" stroke="#f4f4f1" stroke-width="4" stroke-linejoin="round"/></svg>\n'
         )
 
     def clickable(self, slugs: dict[str, str]) -> str:

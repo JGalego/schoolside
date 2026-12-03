@@ -600,7 +600,7 @@ def school_pages(walk: Walk) -> None:
     page.goto(walk.base + "school/137005/")
     text = page.inner_text("main")
     walk.ok("it reads without the app", all(part in text for part in ("Graveney School", "Ofsted", "Attainment 8", "How sought-after")))
-    styled = page.evaluate("getComputedStyle(document.querySelector('.cta')).backgroundColor") == "rgb(242, 184, 75)"
+    styled = page.evaluate("getComputedStyle(document.querySelector('.cta')).backgroundColor") == "rgb(31, 58, 95)"
     walk.ok("its tags have icons", page.locator(".chips li .icon").count() == page.locator(".chips li").count() >= 2)
     walk.ok("it leads with the main figures and shows where the school is", page.locator(".glance li").count() >= 3 and page.evaluate("document.querySelector('.locator img').naturalWidth > 0"))
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
