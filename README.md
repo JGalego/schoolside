@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://schoolside.co.uk/"><img alt="Live site" src="https://img.shields.io/badge/live%20site-schoolside.co.uk-1f3a5f"></a>
-  <a href="https://github.com/JGalego/schoolside/actions/workflows/pages.yml"><img alt="Deploy to GitHub Pages" src="https://github.com/JGalego/schoolside/actions/workflows/pages.yml/badge.svg"></a>
+  <a href="https://github.com/JGalego/schoolside/actions/workflows/deploy.yml"><img alt="Deploy" src="https://github.com/JGalego/schoolside/actions/workflows/deploy.yml/badge.svg"></a>
   <img alt="Build: Python 3.11+" src="https://img.shields.io/badge/build-Python%203.11%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="Front end: vanilla JS and Leaflet" src="https://img.shields.io/badge/front%20end-vanilla%20JS%20%2B%20Leaflet-1f3a5f?logo=leaflet&amp;logoColor=white">
   <img alt="Data: Open Government Licence v3.0" src="https://img.shields.io/badge/data-Open%20Government%20Licence%20v3.0-1f3a5f">
@@ -54,9 +54,8 @@ curl -s https://schoolside.co.uk/api/v1/boroughs/camden.json \
 ```
 
 - Filter on the client; query parameters do not filter results. Missing paths return an HTML 404.
-- Builds run weekly and on app changes. Responses may be cached for 10 minutes. In `index.json`, `built_at` identifies the deployed build and `content_hash` tracks API content changes.
+- Builds run weekly and on app changes. Responses carry an `ETag`, so checking for a newer copy is cheap. In `index.json`, `built_at` identifies the deployed build and `content_hash` tracks API content changes.
 - `v1` fields may be added but not renamed or removed. Closed schools drop out of the API. Internal files in `web/data/` have no stability guarantee.
-- Cache responses to stay within GitHub Pages' [100 GB monthly soft bandwidth limit](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
 - Reuse under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/); include `attribution` from `index.json`.
 
 ## How it works
@@ -92,15 +91,13 @@ Open <http://127.0.0.1:8642/map/>. If generated data is missing, `just run` buil
 
 Configuration: `HOST` (default `127.0.0.1`), `PORT` (`8642`), `HOME_SCHOOL_DATA_DIR` (`./data`), `HOME_SCHOOL_WEB_DIR` (`./web`) and `HOME_SCHOOL_REFRESH_DAYS` (`7`).
 
-## Publish on GitHub Pages
+## Publish on Cloudflare
 
-Set **Settings > Pages > Source** to **GitHub Actions**. The project site is served at `https://<user>.github.io/<repo>/` unless you configure a custom domain.
+The site is a Cloudflare Worker with no code of its own: [`wrangler.jsonc`](wrangler.jsonc) serves the built `web/` folder at `schoolside.co.uk`, and [`web/_headers`](web/_headers) lets any site fetch the API. A working copy is kept at `https://schoolside.jgalego.workers.dev`, out of search results.
 
-[The Pages workflow](.github/workflows/pages.yml) tests and builds on pushes to `main` and every Monday. Pushes limited to Markdown and `docs/` are ignored. After the smoke test, [`scripts/site_changed.py`](scripts/site_changed.py) skips deployment if the build matches the live site, ignoring build timestamps and comparing the API by content hash. An unreachable site or a manual run deploys after the checks pass.
+[The deploy workflow](.github/workflows/deploy.yml) tests and builds on pushes to `main` and every Monday. Pushes limited to Markdown and `docs/` are ignored. After the smoke test, [`scripts/site_changed.py`](scripts/site_changed.py) skips deployment if the build matches the live site, ignoring build timestamps and comparing the API by content hash. An unreachable site or a manual run deploys after the checks pass. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (from the "Edit Cloudflare Workers" token template, with the site's zone) and `CLOUDFLARE_ACCOUNT_ID`.
 
-**Moving to Cloudflare.** [`wrangler.jsonc`](wrangler.jsonc) serves `web/` as a Cloudflare Worker with no code of its own, and [`web/_headers`](web/_headers) adds the headers GitHub Pages sends by itself (any site may fetch the API). Once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set, the workflow also deploys there, to `https://schoolside.jgalego.workers.dev`, checking it against the build first in the same way. `schoolside.co.uk` stays on GitHub Pages until the switch-over.
-
-The build uses the deployed URL for the generated pages, sitemap and link previews. For a fork, update the canonical and Open Graph URLs in [`web/index.html`](web/index.html) and [`web/map/index.html`](web/map/index.html). Submit the deployed `sitemap.xml` in [Google Search Console](https://search.google.com/search-console) to help search engines find school pages.
+The build uses `SITE_URL` from the workflow for the generated pages, sitemap and link previews. For a fork, change it, the Worker's name and route in `wrangler.jsonc`, and the canonical and Open Graph URLs in [`web/index.html`](web/index.html) and [`web/map/index.html`](web/map/index.html). Submit the deployed `sitemap.xml` in [Google Search Console](https://search.google.com/search-console) to help search engines find school pages.
 
 **Optional visit counting.** Set `COUNTER` in [`web/counter.js`](web/counter.js) to a [GoatCounter](https://www.goatcounter.com) endpoint such as `https://mycode.goatcounter.com/count`. It sends the page path and referring site via a pixel, without query strings, fragments, cookies, browser storage or a third-party script. Local, automated, Do Not Track and Global Privacy Control visits are excluded.
 
@@ -108,7 +105,7 @@ The build uses the deployed URL for the generated pages, sitemap and link previe
 
 No account is needed. Your shortlist, its order, notes and last-visit snapshots are stored in `localStorage` for that browser and site address.
 
-**Share** copies a link such as `https://<user>.github.io/<repo>/map/#schools=100006,137005`. The fragment contains only the school URNs in order. Recipients choose whether to add the schools to their list. Links copied locally point to the published site. To move a list between browsers, use **Copy my list** and paste the result into the other browser's list box.
+**Share** copies a link such as `https://schoolside.co.uk/map/#schools=100006,137005`. The fragment contains only the school URNs in order. Recipients choose whether to add the schools to their list. Links copied locally point to the published site. To move a list between browsers, use **Copy my list** and paste the result into the other browser's list box.
 
 Home and work pins are stored in your browser and excluded from share links. Journey planning sends their locations to TfL; place search sends your query to Photon or postcodes.io.
 

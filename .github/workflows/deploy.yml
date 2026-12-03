@@ -1,7 +1,8 @@
-name: Deploy to GitHub Pages
+name: Deploy
 
-# Tests and builds on every code change and every week, but only deploys when the built site
-# differs from the one that is live (scripts/site_changed.py). So these do not redeploy:
+# Tests and builds on every code change and every week, then deploys web/ to Cloudflare
+# (wrangler.jsonc), but only when the built site differs from the one that is live
+# (scripts/site_changed.py). So these do not redeploy:
 #   - README or docs changes (the workflow does not even start),
 #   - a weekly run when no new data has been published,
 #   - changes to tests or scripts that leave the site's files as they were.
@@ -18,24 +19,21 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: deploy
   cancel-in-progress: false
 
 env:
-  # The copy on Cloudflare (wrangler.jsonc), which is to take over schoolside.co.uk from GitHub
-  # Pages. It is compared with the build here before deploying, like the live site is.
-  CLOUDFLARE_URL: https://schoolside.jgalego.workers.dev
+  # Where the site is published: used in the school pages, the sitemap and link previews, and
+  # compared with the build before deploying.
+  SITE_URL: https://schoolside.co.uk
 
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       deploy: ${{ steps.changed.outputs.deploy }}
-      cloudflare: ${{ steps.cloudflare.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -57,12 +55,9 @@ jobs:
             data/results_london.json
           key: dfe-yearly-${{ github.run_id }}
           restore-keys: dfe-yearly-
-      # The address the site is published at, for the school pages, the sitemap and link previews.
-      - id: pages
-        uses: actions/configure-pages@v5
       - name: Download the open data and build web/data/, web/api/ and the school pages
         env:
-          HOME_SCHOOL_SITE_URL: ${{ steps.pages.outputs.base_url }}
+          HOME_SCHOOL_SITE_URL: ${{ env.SITE_URL }}
         run: uv run python -m home_school.build
       - name: Walk through the built site in a browser
         # The runner already has the system libraries Chromium needs. Asking for them again
@@ -74,44 +69,23 @@ jobs:
         name: Is the built site different from the live one?
         env:
           EVENT: ${{ github.event_name }}
-          BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "Manual run: deploying." >&2
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
-            uv run python scripts/site_changed.py "$BASE_URL" web >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/upload-pages-artifact@v3
-        if: steps.changed.outputs.deploy == 'true'
-        with:
-          path: web
-      - id: cloudflare
-        name: Is the Cloudflare copy different, and can it be deployed?
-        env:
-          EVENT: ${{ github.event_name }}
-          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: |
-          if [ "$READY" != "true" ]; then
-            echo "The CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not set: not deploying to Cloudflare." >&2
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = "workflow_dispatch" ]; then
-            echo "Manual run: deploying to Cloudflare." >&2
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            uv run python scripts/site_changed.py "$CLOUDFLARE_URL" web >> "$GITHUB_OUTPUT"
+            uv run python scripts/site_changed.py "$SITE_URL" web >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@v4
-        if: steps.cloudflare.outputs.deploy == 'true'
+        if: steps.changed.outputs.deploy == 'true'
         with:
           name: site
           path: web
           retention-days: 1
 
-  # Separate from the GitHub Pages deploy, so that one failing does not hold up the other.
-  cloudflare:
+  deploy:
     needs: build
-    if: needs.build.outputs.cloudflare == 'true'
+    if: needs.build.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4 # for wrangler.jsonc
@@ -127,14 +101,3 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy
-
-  deploy:
-    needs: build
-    if: needs.build.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

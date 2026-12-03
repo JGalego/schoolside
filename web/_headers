@@ -1,7 +1,7 @@
-# Response headers for the copy of the site on Cloudflare (see wrangler.jsonc). Cloudflare reads
-# this file and does not serve it. GitHub Pages ignores it and sends similar headers by itself.
+# Response headers for the site on Cloudflare (see wrangler.jsonc). Cloudflare reads this file
+# and does not serve it.
 
-# Any website may fetch the API (and the rest) from the browser, as GitHub Pages allows.
+# Any website may fetch the API (and the rest) from the browser.
 /*
   Access-Control-Allow-Origin: *
 

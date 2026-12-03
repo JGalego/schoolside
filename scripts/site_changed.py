@@ -1,7 +1,7 @@
 """Would deploying the site we just built change what is live?
 
 Prints `deploy=true` or `deploy=false` on stdout (ready to append to $GITHUB_OUTPUT) and the
-reasons on stderr. The Pages workflow uses it so that a weekly run with no new data, or a push
+reasons on stderr. The deploy workflow uses it so that a weekly run with no new data, or a push
 that does not touch the site, does not redeploy an identical copy.
 
 Every file in web/ is compared with the same file on the live site, except the thousands of

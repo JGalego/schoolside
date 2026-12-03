@@ -1,17 +1,18 @@
 // The website on Cloudflare: a Worker with no code of its own that serves the built web/
-// folder (`just build`), deployed by .github/workflows/pages.yml. The feedback relay is a
+// folder (`just build`), deployed by .github/workflows/deploy.yml. The feedback relay is a
 // separate Worker, configured in worker/wrangler.jsonc.
 {
   "name": "schoolside",
   "compatibility_date": "2026-05-01",
   "assets": {
     "directory": "./web",
-    // An address the site does not have gets web/404.html with status 404, as on GitHub Pages.
-    // Folders answer at their address with a trailing slash (/map/), as they do there too.
+    // An address the site does not have gets web/404.html with status 404.
+    // Folders answer at their address with a trailing slash (/map/).
     "not_found_handling": "404-page"
   },
-  // Until the switch-over the site is here only at https://schoolside.jgalego.workers.dev.
-  // Moving schoolside.co.uk to this Worker means adding:
-  //   "routes": [{ "pattern": "schoolside.co.uk", "custom_domain": true }]
+  // www.schoolside.co.uk is sent here by a Redirect Rule in the Cloudflare dashboard.
+  "routes": [{ "pattern": "schoolside.co.uk", "custom_domain": true }],
+  // A working copy at https://schoolside.jgalego.workers.dev, kept out of search results by
+  // web/_headers.
   "workers_dev": true
 }
