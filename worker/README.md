@@ -41,3 +41,21 @@ Issues are authored by your GitHub App (not by you), so you are notified of them
 Only requests from the site's origin; a Turnstile check; 2 a minute per visitor and 10 a minute overall (approximate, per Cloudflare location); `DAILY_LIMIT` anonymous issues a day; size limits; and everything a visitor typed is put in a code block, so it cannot mention people, create links or load images. Anyone can still write something unpleasant in a public issue: delete it from the issue's page.
 
 To switch anonymous feedback off, empty `RELAY` and push, or run `npx wrangler@4 delete`.
+
+## Journeys with a TfL key (optional, off by default)
+
+Without a key TfL allows about 50 journey requests a minute from each visitor, so ranking a long list pauses. The same Worker can add a key that the static page cannot hold ([`tfl.mjs`](tfl.mjs)): it passes on only journey-planner requests between two points in Great Britain, only from the site, at most 200 a minute per visitor and 450 in all, and logs nothing about the places.
+
+1. **Key**: register at the [TfL API portal](https://api-portal.tfl.gov.uk/), subscribe to the "500 requests" product and copy a key from your profile.
+2. **Deploy** and store the key:
+
+   ```sh
+   cd worker
+   npx wrangler@4 deploy
+   npx wrangler@4 secret put TFL_APP_KEY     # paste the key when asked
+   ```
+
+3. **Switch it on**: put the Worker's address in `TFL_RELAY` in [`../web/journey.js`](../web/journey.js), commit and push. The About text then says that journeys pass through it.
+
+If the Worker fails or refuses, the page asks TfL directly, as it does now. To switch it off, empty `TFL_RELAY` and push.
+

@@ -7,6 +7,10 @@
 import { UpstreamError } from './homes.js';
 
 export const TFL_API = 'https://api.tfl.gov.uk';
+// The address of the Worker that adds the site's TfL key to journey requests (see
+// worker/README.md), such as 'https://schoolside-feedback.<you>.workers.dev'. Empty, or if it
+// fails, journeys are asked of TfL directly.
+export const TFL_RELAY = '';
 const RAIL = ['tube', 'dlr', 'overground', 'elizabeth-line', 'tram'];
 export const PREFERENCES = {
   fastest: { label: 'Best times', tfl: 'leasttime' },
@@ -18,6 +22,8 @@ const TOLERANCE_MIN = 20;
 const MAX_OPTIONS = 5;
 // TfL limits requests made without a key to about 50 a minute.
 const PER_MINUTE = 45;
+// Through the relay, which has a key, the limit is the one the relay sets for each visitor.
+const PER_MINUTE_RELAYED = 180;
 const PARALLEL = 4;
 
 // --- times --------------------------------------------------------------------------
@@ -71,7 +77,8 @@ export function variants(settings) {
 
 /** Fetches journeys, remembering answers and staying inside TfL's limit. */
 export class JourneyClient {
-  constructor({ fetchFn = (...a) => fetch(...a), now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  constructor({ fetchFn = (...a) => fetch(...a), now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), relay = '' } = {}) {
+    this.relay = relay.replace(/\/$/, ''); // emptied if it fails, for the rest of the visit
     this.fetchFn = fetchFn;
     this.now = now;
     this.sleep = sleep;
@@ -100,7 +107,7 @@ export class JourneyClient {
       for (;;) {
         const t = this.now();
         this.sent = this.sent.filter((s) => t - s < 60_000);
-        if (this.sent.length < PER_MINUTE) break;
+        if (this.sent.length < (this.relay ? PER_MINUTE_RELAYED : PER_MINUTE)) break;
         const wait = 60_000 - (t - this.sent[0]);
         this.onWait?.(Math.ceil(wait / 1000));
         await this.sleep(wait);
@@ -114,10 +121,23 @@ export class JourneyClient {
     }
   }
 
+  /** The relay's answer, or null if there is no relay or it did not do its job. */
+  async #relayed(url) {
+    if (!this.relay) return null;
+    try {
+      const res = await this.fetchFn(url.replace(TFL_API, `${this.relay}/tfl`));
+      if (res.ok || res.status === 404) return res;
+    } catch {
+      /* unreachable: ask TfL ourselves */
+    }
+    this.relay = '';
+    return null;
+  }
+
   async #fetch(url) {
     let res;
     try {
-      res = await this.fetchFn(url);
+      res = (await this.#relayed(url)) || (await this.fetchFn(url));
     } catch {
       throw new UpstreamError("Could not reach TfL's journey planner");
     }

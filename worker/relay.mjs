@@ -1,4 +1,5 @@
-// Files anonymous feedback as a GitHub issue, on behalf of a GitHub App that can do nothing else
+// The site's Cloudflare Worker. Requests under /tfl/ are journeys (tfl.mjs); the rest is this:
+// files anonymous feedback as a GitHub issue, on behalf of a GitHub App that can do nothing else
 // than write issues on this one repository. A Cloudflare Worker; setup is in README.md.
 //
 // Anyone on the internet can call this, so: only the site's own origin, a Turnstile check,
@@ -8,6 +9,7 @@ import { Buffer } from 'node:buffer';
 import { createPrivateKey, sign } from 'node:crypto';
 
 import { KINDS } from '../web/feedback.js';
+import { PREFIX as TFL_PREFIX, handleTfl } from './tfl.mjs';
 
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const GITHUB = 'https://api.github.com';
@@ -166,4 +168,6 @@ export async function handle(request, env, { fetchFn = (...a) => fetch(...a), no
   }
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+export default {
+  fetch: (request, env) => (new URL(request.url).pathname.startsWith(TFL_PREFIX) ? handleTfl(request, env) : handle(request, env)),
+};

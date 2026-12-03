@@ -5,7 +5,7 @@
 // chosen takes one row, the settings fold away, and ranking writes its times onto the school
 // cards instead of making a second list.
 
-import { JourneyClient, PREFERENCES, best, clock, minutesBetween, nextWeekday, planCommute, quickestFirst, quickTrip, trip } from './journey.js';
+import { JourneyClient, PREFERENCES, TFL_RELAY, best, clock, minutesBetween, nextWeekday, planCommute, quickestFirst, quickTrip, trip } from './journey.js';
 import { ICONS } from './icons.js';
 import { KINDS, Places, placeAt, searchPlaces } from './places.js';
 
@@ -22,7 +22,7 @@ export const DEFAULTS = { schoolTime: '08:30', dropMinutes: 5, commutePref: 'fas
  */
 export function createCommute({ map, prefs, savePrefs, schools, selected, esc, toast, onRanking, onPlaces = () => {} }) {
   const places = new Places();
-  const client = new JourneyClient();
+  const client = new JourneyClient({ relay: TFL_RELAY });
   const layer = L.layerGroup().addTo(map);
   // A pane of its own keeps the journey above the sold-price and school dots. It takes no
   // clicks, so everything under it still works.

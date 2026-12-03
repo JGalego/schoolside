@@ -7,7 +7,7 @@ import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, 
 import { setupFeedback } from './feedback.js';
 import { ICONS } from './icons.js';
 import { snapshot, whatChanged } from './changes.js';
-import { clock } from './journey.js';
+import { TFL_RELAY, clock } from './journey.js';
 import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
@@ -164,6 +164,7 @@ async function start() {
   state.ready = true;
   $('#search').disabled = false;
   $('#import-btn').disabled = false;
+  if (TFL_RELAY) document.querySelectorAll('[data-tfl-relay-note]').forEach((el) => (el.hidden = false));
   $('#search').placeholder = 'Name, postcode or URN, e.g. Graveney';
   await loadSchools();
   if (prefs.showAll) showAllSchools(true);

@@ -170,7 +170,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `homes.js`: sold prices from postcodes.io and the Land Registry.
   - `store.js`: your list, its order, your notes and the last-visit snapshots in `localStorage`.
   - `table.js`: the rows of the side-by-side table.
-  - `commute.js`: the home and work pins and the commute panel; `journey.js`: planning with TfL; `places.js`: place search and saving the two places.
+  - `commute.js`: the home and work pins and the commute panel; `journey.js`: planning with TfL; `places.js`: place search and saving the two places. Journeys go straight to TfL unless the Worker has been given a key ([worker/README.md](worker/README.md)).
   - `share.js`: building and reading share links.
   - `demand.js`: the wording for a school's application figures.
   - `results.js`: the wording for a school's exam results.
@@ -195,7 +195,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `demand.py`: finds DfE's latest applications and offers file and keeps the figures for London's schools.
   - `results.py`: finds DfE's latest school-level exam results (key stages 2 and 4) and keeps the figures for London's schools.
   - `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
-- `worker/`: the optional [anonymous feedback relay](worker/README.md), a Cloudflare Worker.
+- `worker/`: an optional Cloudflare Worker ([setup](worker/README.md)): the anonymous feedback relay and, if given a key, the route for TfL journey requests.
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
 - `scripts/build_tube.py`: builds `web/tube.json` from TfL.
 - `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.
