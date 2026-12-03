@@ -39,6 +39,7 @@ a { color: var(--accent-hover); }
 h1, h2, h3, h4 { margin: 0; font-weight: 650; letter-spacing: -0.01em; }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .muted { color: var(--muted); }
 .small { font-size: 12.5px; }
 .nowrap { white-space: nowrap; }
@@ -62,6 +63,38 @@ button { font: inherit; color: inherit; }
 .status .bar { width: 120px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
 .status .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 @keyframes pulse { 50% { opacity: .35; } }
+.status { margin-left: auto; }
+.top-links { display: flex; align-items: center; gap: 6px; flex: none; }
+.top-links .btn { display: inline-flex; align-items: center; gap: 6px; }
+.gh-link { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink); }
+.gh-link:hover { background: rgba(0,0,0,.06); }
+
+/* --- feedback --- */
+.feedback { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 14px; box-shadow: var(--shadow-lg); color: var(--ink); background: var(--bg); }
+.feedback::backdrop { background: rgba(16, 24, 40, .45); }
+.feedback form { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 18px; }
+.fb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fb-head h2 { font-size: 16px; }
+.fb-intro { margin: 0; font-size: 13px; color: var(--ink-2); }
+.feedback label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 13px; }
+.feedback label .muted { font-weight: 500; }
+.feedback input[type="text"], .feedback textarea { font: inherit; font-weight: 400; width: 100%; }
+.fb-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; border: 0; }
+.feedback .fb-kind { position: relative; align-items: center; gap: 5px; padding: 9px 2px 8px; text-align: center; font-size: 11.5px; line-height: 1.2; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.fb-kind input { position: absolute; opacity: 0; pointer-events: none; }
+.fb-kind:hover { border-color: var(--accent); }
+.fb-kind:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--accent); }
+.fb-kind:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fb-kind[data-kind="love"] svg { color: #d1437a; }
+.fb-kind[data-kind="love"]:has(input:checked) svg { fill: currentColor; }
+.fb-set { display: flex; flex-direction: column; gap: 12px; }
+.feedback .fb-attach { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+.fb-attach input { margin: 0; }
+.fb-context { margin: 6px 0 0; padding-left: 22px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.fb-attach:has(input:not(:checked)) + .fb-context { opacity: .45; text-decoration: line-through; }
+#fb-check:empty { display: none; }
+#fb-error { margin: 0; }
+.fb-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
 /* --- layout --- */
 .layout { flex: 1; display: grid; grid-template-columns: var(--sidebar) 1fr; min-height: 0; }
@@ -113,7 +146,7 @@ button { font: inherit; color: inherit; }
 .seg-btn + .seg-btn { border-left: 1px solid var(--line); }
 .seg-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 
-select, input[type="search"], textarea {
+select, input[type="search"], input[type="text"], textarea {
   font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
 }
@@ -390,7 +423,13 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
   .sidebar { grid-row: 2; border-right: 0; overflow: visible; }
   body { display: block; }
   .tagline { display: none; }
-  .status { max-width: 60%; }
+  .topbar { gap: 10px; padding: 10px 12px; }
+  .status { max-width: none; min-width: 0; flex: 1; justify-content: flex-end; }
+  .top-links .btn span { display: none; } /* the icon and its title say it */
+}
+@media (max-width: 560px) {
+  .status.ready { display: none; } /* no room; "About the data" has the dates. Loading and errors still show */
+  .top-links { margin-left: auto; }
 }
 
 /* --- toast --- */

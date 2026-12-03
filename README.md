@@ -32,6 +32,8 @@ A static web app for house-hunting around London schools. There is no server: it
 8. **Tube map**: an optional layer with the Underground, DLR, Elizabeth line and London Overground in their TfL colours. Hover or tap a station to see its lines.
 9. **Commute**: pin your home and workplace (search by name, address or postcode, or click the map), and plan **home → school → work** on foot and by bus, Tube and other TfL rail (National Rail optional). You arrive at school by the time it starts and leave after the drop-off. Each half lists alternatives (best times, fewest changes, least walking, bus only, on foot) that you can switch between on the map, with the door-to-door time and how much going by the school adds. One button works out that time for every school on your list, writes it on each school's card and puts the quickest first.
 
+**Feedback** (top right) takes a fault, wrong information, an idea, a question or some love, with questions to suit each, and files it as an issue in this repository. Visitors use their own GitHub account, or send it anonymously once the small [relay](worker/README.md) is deployed. The GitHub icon beside it leads to the code.
+
 A school's page folds into sections (Ofsted, commute, admissions, homes) that show a one-line summary while shut, and it remembers which ones you keep open.
 
 ## API
@@ -151,6 +153,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `store.js`: your list in `localStorage`.
   - `commute.js`: the home and work pins and the commute panel; `journey.js`: planning with TfL; `places.js`: place search and saving the two places.
   - `share.js`: building and reading share links.
+  - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `boroughs.geojson`: borough boundaries and label points.
   - `tube.js`, `tube.json`: the Tube map layer and its stations and lines.
@@ -163,6 +166,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `ofsted.py`: turns Ofsted's management-information rows into a readable inspection history.
   - `rents.py`: finds the latest ONS rents workbook and reads the London boroughs from it.
   - `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
+- `worker/`: the optional [anonymous feedback relay](worker/README.md), a Cloudflare Worker.
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
 - `scripts/build_tube.py`: builds `web/tube.json` from TfL.
 - `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.

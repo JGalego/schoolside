@@ -6,6 +6,11 @@ __pycache__/
 dist/
 build/
 
+# Keys and local settings for the feedback relay
+*.pem
+.dev.vars
+.wrangler/
+
 # Downloaded datasets, caches and your saved school list
 data/
 

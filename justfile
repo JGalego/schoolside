@@ -39,6 +39,10 @@ tube:
 demo: _data
     uv run --with playwright python scripts/record_demo.py
 
+# Deploy the anonymous feedback relay to Cloudflare (first time: see worker/README.md)
+deploy-feedback:
+    cd worker && npx wrangler@4 deploy
+
 # Print the school list saved by the old server version (data/app.db) so it can be pasted into the app
 export-shortlist:
     uv run python scripts/export_shortlist.py

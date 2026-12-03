@@ -2,6 +2,7 @@
 
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
+import { setupFeedback } from './feedback.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
@@ -1789,6 +1790,19 @@ function focusSale(id, fromList) {
 
 // ---------------------------------------------------------------------------
 
+setupFeedback({
+  dialog: $('#feedback'),
+  opener: $('#feedback-btn'),
+  about: () => ({
+    school: selectedSchool(),
+    ofsted: db?.meta.ofsted_as_at,
+    page: location,
+    userAgent: navigator.userAgent,
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }),
+  onSent: (url) => toast('Thank you, your feedback is sent', { label: 'View it', run: () => window.open(url, '_blank', 'noopener') }),
+});
 commute = createCommute({
   map,
   prefs,
