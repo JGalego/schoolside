@@ -48,6 +48,13 @@ NO_PROFILE_TYPES = frozenset({
     "Academy alternative provision sponsor led",
 })
 
+# DfE's "Primary and secondary school applications and offers": preferences and offers per school.
+# This address redirects to the latest release, whose "explore" page lists the files.
+DEMAND_PAGE = (
+    "https://explore-education-statistics.service.gov.uk/find-statistics/"
+    "primary-and-secondary-school-applications-and-offers"
+)
+
 # ONS Price Index of Private Rents: average monthly rent by London borough (open data, OGL v3.0).
 ONS_BASE = "https://www.ons.gov.uk"
 PIPR_LANDING = "/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics"

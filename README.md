@@ -26,7 +26,7 @@ A static web app for house-hunting around London schools. There is no server: it
 2. **See them on a map**: numbered pins coloured by Ofsted outcome (or by phase; the switch is in the map's key). Everything else is optional and starts switched off: the **Layers** menu adds every London school, borough boundaries, borough rents and the Tube map, and the key lists only what is on show.
 3. **Read their Ofsted data**: the latest report card grades (November 2025 framework), the last graded inspection under the previous framework, ungraded inspections, safeguarding and any category of concern.
 4. **Look at homes nearby**: switch between **Buy** and **Rent**, then one click opens Rightmove, Zoopla or OnTheMarket listings around the school with your radius, bedroom and price (or monthly rent) filters. When buying, recent sold prices from HM Land Registry are mapped and listed in the app. When renting, the school's borough shows ONS average rents by number of bedrooms and property type (with year-on-year change and your budget), and one button (or the Layers menu) shades every borough on the map by its average rent.
-5. **Admissions**: who sets a school's admission rules (the council, or the school or trust), whether it is selective, faith-based or single-sex, and links to GOV.UK's application page for the school's council.
+5. **Admissions**: who sets a school's admission rules (the council, or the school or trust), whether it is selective, faith-based or single-sex, and links to GOV.UK's application page for the school's council. For state schools it also shows **how sought-after** the school was at the last round: how many families put it first, how many places it offered, and what share of those families got one, with the figure in brief on each school's card.
 6. **DfE school profiles**: each school links to its page on [Find and compare school and college profiles](https://find-compare-schools-colleges.service.gov.uk/) (beta), and one click compares up to six of your secondary schools side by side there. Pasting a profile or comparison link into the list box adds those schools.
 7. **London boroughs**: an optional map layer with borough boundaries and names. Click a borough for its school counts and admissions links, or to filter your list to it.
 8. **Tube map**: an optional layer with the Underground, DLR, Elizabeth line and London Overground in their TfL colours. Hover or tap a station to see its lines.
@@ -46,7 +46,7 @@ Base URL: `https://jgalego.github.io/schoolside/api/v1/`
 | --- | --- |
 | [`index.json`](https://jgalego.github.io/schoolside/api/v1/index.json) | Data dates, the other paths, every borough with its slug and school count, licence and attribution |
 | [`schools.json`](https://jgalego.github.io/schoolside/api/v1/schools.json) | `{"schools": [...]}`: every London school in brief (URN, name, borough, phase, type, postcode, location, Ofsted headline and level, and the `path` of its full record) |
-| [`schools/{urn}.json`](https://jgalego.github.io/schoolside/api/v1/schools/100049.json) | One school in full: details, address, Ofsted inspections, admissions guidance and links |
+| [`schools/{urn}.json`](https://jgalego.github.io/schoolside/api/v1/schools/100049.json) | One school in full: details, address, Ofsted inspections, admissions guidance, application figures (`demand`) and links |
 | [`boroughs/{slug}.json`](https://jgalego.github.io/schoolside/api/v1/boroughs/camden.json) | `{"name", "slug", "schools"}`: one borough's schools, in brief |
 | [`rents.json`](https://jgalego.github.io/schoolside/api/v1/rents.json) | ONS average rents for London and each borough; `state` is `error`, with a `message`, if the build could not get them |
 
@@ -71,7 +71,7 @@ The big open datasets (the school register, Ofsted outcomes, ONS rents) are too 
 
 | Where | What |
 | --- | --- |
-| Build (`just build`, Python) | Downloads the DfE school register and Ofsted's latest outcomes, works out each school's inspection history and admissions guidance, and writes `web/data/schools.json` (about 500 KB over the wire). Downloads ONS borough rents into `web/data/rents.json`. |
+| Build (`just build`, Python) | Downloads the DfE school register, Ofsted's latest outcomes and DfE's application figures, works out each school's inspection history and admissions guidance, and writes `web/data/schools.json` (about 630 KB over the wire). Downloads ONS borough rents into `web/data/rents.json`. |
 | Browser | Fuzzy school search, your saved list, the map, and **sold prices**: postcodes.io says which postcodes are near the school, then HM Land Registry's SPARQL service says what sold at them. Both allow requests from other sites. |
 
 ## Run it locally
@@ -82,7 +82,7 @@ Requirements: [`just`](https://github.com/casey/just), [`uv`](https://docs.astra
 just run
 ```
 
-Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first run builds the data, which downloads the DfE school register (~65 MB), Ofsted's latest outcomes (~16 MB) and ONS's rents (~19 MB) and takes a couple of minutes. Downloads are cached in `data/` and reused for a week.
+Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first run builds the data, which downloads the DfE school register (~65 MB), Ofsted's latest outcomes (~16 MB), DfE's application figures (~70 MB) and ONS's rents (~19 MB) and takes a couple of minutes. Downloads are cached in `data/` and reused for a week.
 
 | Recipe | What it does |
 | --- | --- |
@@ -118,6 +118,7 @@ All of these are free and open, and none need an API key.
 | --- | --- |
 | Schools, addresses, locations | DfE [Get Information about Schools](https://get-information-schools.service.gov.uk/) daily extract |
 | Inspection outcomes | Ofsted [monthly management information](https://www.gov.uk/government/statistical-data-sets/monthly-management-information-ofsteds-school-inspections-outcomes) (state-funded schools; the newest "latest inspections" file is found through the GOV.UK content API) |
+| Applications and offers | DfE [Primary and secondary school applications and offers](https://explore-education-statistics.service.gov.uk/find-statistics/primary-and-secondary-school-applications-and-offers) (yearly, each June; the school-level file is found on the latest release's page) |
 | School profiles and comparisons (links only) | DfE [Find and compare school and college profiles](https://find-compare-schools-colleges.service.gov.uk/) (beta) |
 | Sold prices | HM Land Registry [Price Paid Data](https://landregistry.data.gov.uk/app/ppd), queried live through its SPARQL endpoint |
 | Average rents by borough | ONS [Price Index of Private Rents](https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics) (monthly; the newest release is found through ONS's JSON view of the dataset page) |
@@ -132,6 +133,7 @@ All of these are free and open, and none need an API key.
 Notes:
 
 - **Independent schools** are not in Ofsted's state-funded file. Most London independents are inspected by ISI. The app says which inspectorate applies and links to it.
+- **Application figures show demand, not your chances.** They are DfE's counts for the main intake (Reception or Year 7) on national offer day, for state schools only. Who is offered a place depends on each school's admission rules, and waiting lists move afterwards. A few schools that changed their reference number since the figures were collected have none.
 - **Not every school has a DfE profile.** The service has none for independent schools, nursery schools, pupil referral units or alternative provision, so those get no profile button. Its comparison covers secondary-age schools only.
 - **Report cards have no overall grade.** For report cards, the pin colour shows the school's weakest area; for older inspections it shows overall effectiveness. Detail views show every area.
 - **The Tube map is straight lines between stations**, so it shows what connects to what, not where the track runs. Where lines share a stretch their colours alternate. Trams and National Rail are not on it.
@@ -154,6 +156,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `store.js`: your list in `localStorage`.
   - `commute.js`: the home and work pins and the commute panel; `journey.js`: planning with TfL; `places.js`: place search and saving the two places.
   - `share.js`: building and reading share links.
+  - `demand.js`: the wording for a school's application figures.
   - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `boroughs.geojson`: borough boundaries and label points.
@@ -166,6 +169,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `datasets.py`: downloads, filters and caches the school register and Ofsted outcomes.
   - `ofsted.py`: turns Ofsted's management-information rows into a readable inspection history.
   - `rents.py`: finds the latest ONS rents workbook and reads the London boroughs from it.
+  - `demand.py`: finds DfE's latest applications and offers file and keeps the figures for London's schools.
   - `admissions.py`: who the admission authority is, selective/faith/single-sex flags and GOV.UK application links.
 - `worker/`: the optional [anonymous feedback relay](worker/README.md), a Cloudflare Worker.
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.

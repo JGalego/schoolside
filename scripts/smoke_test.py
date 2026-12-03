@@ -189,6 +189,7 @@ def first_visit(walk: Walk) -> None:
     walk.ok("searching adds a school with a pin", page.locator(".school-pin").count() == 1)
     walk.add_list(page, 3)
     walk.ok("pasting a list adds the rest", page.locator(".card").count() == 3 and page.locator(".school-pin").count() == 3)
+    walk.ok("cards say how sought-after each school is", page.locator(".card .chip.outline").count() == 3)
 
     page.click(".map-layers summary")
     page.check("#toggle-boroughs")
@@ -203,6 +204,8 @@ def first_visit(walk: Walk) -> None:
     page.wait_for_selector("#detail-view:not([hidden]) [data-section='ofsted']")
     sections = page.eval_on_selector_all("#detail-view [data-section]", "els => els.map(e => e.dataset.section)")
     walk.ok("a school opens with its sections", sections == ["ofsted", "commute", "admissions", "homes"])
+    page.click("[data-section='admissions'] > summary")
+    walk.ok("admissions shows the application figures", page.locator("#admissions .demand .stat").count() == 3)
     page.wait_for_selector(".sale")
     walk.ok("sold prices are listed and mapped", page.locator(".sale").count() == 4)
     page.click("#homes [data-mode='rent']")

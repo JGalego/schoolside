@@ -1,8 +1,8 @@
 """`just build`: download the open data and write the static site's data files.
 
 The site is plain files, so everything that needs the big downloads is done here, once:
-the London school register joined to Ofsted outcomes (with admissions guidance for each
-school) becomes `web/data/schools.json`, and the ONS borough rents become `web/data/rents.json`.
+the London school register joined to Ofsted outcomes and DfE's application figures (with
+admissions guidance for each school) becomes `web/data/schools.json`, and the ONS borough rents become `web/data/rents.json`.
 The same data is also written as the public API in `web/api/v1/` (see `api.py`).
 """
 
@@ -30,13 +30,14 @@ from .config import (
     WEB_DIR,
 )
 from .datasets import Datasets
+from .demand import Demand
 from .rents import Rents
 
 SCHOOLS_JSON = "schools.json"
 RENTS_JSON = "rents.json"
 
 
-def school_record(school: dict, ofsted_summary: dict | None) -> dict:
+def school_record(school: dict, ofsted_summary: dict | None, demand: list[dict] | None = None) -> dict:
     """Everything the page shows about one school."""
     urn = school["urn"]
     has_profile = school.get("type") not in NO_PROFILE_TYPES
@@ -44,6 +45,7 @@ def school_record(school: dict, ofsted_summary: dict | None) -> dict:
         **school,
         "ofsted": ofsted_summary,
         "admission": admissions_info(school),
+        "demand": demand,  # applications and offers for each intake, where DfE publishes them
         "links": {
             "gias": GIAS_SCHOOL_URL.format(urn=urn),
             "performance": PERFORMANCE_URL.format(urn=urn),
@@ -52,9 +54,12 @@ def school_record(school: dict, ofsted_summary: dict | None) -> dict:
     }
 
 
-def schools_payload(data: Datasets, built_at: datetime | None = None) -> dict:
+def schools_payload(data: Datasets, built_at: datetime | None = None, demand: Demand | None = None) -> dict:
     built_at = built_at or datetime.now(timezone.utc)
-    records = [school_record(s, data.summaries.get(urn)) for urn, s in sorted(data.schools.items())]
+    demand = demand or Demand(DATA_DIR, None)
+    records = [
+        school_record(s, data.summaries.get(urn), demand.for_school(urn)) for urn, s in sorted(data.schools.items())
+    ]
     return {
         "meta": {
             "built_at": built_at.isoformat(timespec="seconds"),
@@ -62,7 +67,8 @@ def schools_payload(data: Datasets, built_at: datetime | None = None) -> dict:
             "gias_date": data.gias_date,
             "ofsted_as_at": data.ofsted_as_at,
             "ofsted_source": OFSTED_DATASET_PAGE,
-            "warnings": data.warnings,
+            "demand": demand.meta(),
+            "warnings": [*data.warnings, *([demand.message] if demand.message else [])],
         },
         "schools": records,
     }
@@ -83,8 +89,10 @@ async def build(data_dir: Path = DATA_DIR, web_dir: Path = WEB_DIR, *, force: bo
         await data.load(force=force)
         rents = Rents(data_dir, client)
         await rents.load(force=force)
+        demand = Demand(data_dir, client)
+        await demand.load(set(data.schools), force=force)
 
-    payload = schools_payload(data)
+    payload = schools_payload(data, demand=demand)
     write_json(web_dir / "data" / SCHOOLS_JSON, payload)
     # Rent figures are a nice-to-have: if ONS could not be reached the page says so.
     write_json(web_dir / "data" / RENTS_JSON, rents.payload())
@@ -104,6 +112,8 @@ def main() -> int:
     print(f"{meta['schools']} London schools (register of {meta['gias_date']}); Ofsted outcomes as at {meta['ofsted_as_at']}.")
     for w in meta["warnings"]:
         print(f"Warning: {w}")
+    if meta["demand"]:
+        print(f"Applications and offers for September {meta['demand']['year']} entry (DfE).")
     if rents.get("state") == "ready":
         print(f"Borough rents for {rents['month']} (ONS Price Index of Private Rents).")
     else:

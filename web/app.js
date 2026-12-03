@@ -2,6 +2,7 @@
 
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
+import { demandChips, demandDetail, demandGist } from './demand.js';
 import { setupFeedback } from './feedback.js';
 import { ICONS } from './icons.js';
 import { buildShareUrl, parseShareHash } from './share.js';
@@ -144,6 +145,7 @@ function renderStatus(s) {
   }
   $('#src-gias').textContent = s.gias_date ? ` (register of ${fmtDate(s.gias_date)})` : '';
   $('#src-ofsted').textContent = s.ofsted_as_at ? ` (inspections as at ${s.ofsted_as_at})` : '';
+  $('#src-demand').textContent = s.demand ? ` (entry in September ${s.demand.year})` : '';
   if (s.ofsted_source) $('#src-ofsted-link').href = s.ofsted_source;
 }
 
@@ -772,6 +774,19 @@ function renderRentPanel(s) {
   });
 }
 
+/** How sought-after the school is, from DfE's application figures: a row of tiles for each intake. */
+function demandHtml(s) {
+  if (!s.demand?.length) return '';
+  const blocks = s.demand.map((entry) => {
+    const d = demandDetail(entry);
+    return `<h4>How sought-after: ${esc(d.title)}</h4>
+      <div class="stats">${d.tiles.map((t) => `<div class="stat"><div class="k">${esc(t.label)}</div><div class="v">${esc(t.value)}</div>${t.sub ? `<div class="s">${esc(t.sub)}</div>` : ''}</div>`).join('')}</div>
+      ${d.trend ? `<p class="note">${esc(d.trend)}</p>` : ''}`;
+  });
+  return `<div class="demand">${blocks.join('')}
+    <p class="note">DfE figures for national offer day: the families who named the school first, the places it offered, and the share of those families who got one. They show how sought-after the school was, not your own chances: who is offered a place depends on the admission rules (such as distance, siblings or faith), and waiting lists move afterwards.</p></div>`;
+}
+
 function admissionHtml(s) {
   const a = s.admission;
   if (!a) return '';
@@ -786,7 +801,7 @@ function admissionHtml(s) {
   const catchment = local
     ? `<p class="note">There is no national catchment map. Many London schools rank applicants by distance from the school gate, and the cut-off changes every year, so ask the school or council for recent "last distance offered" figures before relying on an address. The dashed circle on the map is straight-line distance only.</p>`
     : '';
-  return `<p class="admission-summary">${esc(a.summary)}</p>${points}${apply}${catchment}`;
+  return `<p class="admission-summary">${esc(a.summary)}</p>${points}${demandHtml(s)}${apply}${catchment}`;
 }
 
 function ages(s) {
@@ -814,12 +829,13 @@ function renderList() {
     .map(([s, i]) => {
       const meta = [s.phase_group, ages(s), s.la].filter(Boolean).map(esc).join(' · ');
       const concern = s.ofsted?.concern ? `<span class="chip warn">${esc(s.ofsted.concern)}</span>` : '';
+      const demand = demandChips(s).map((c) => `<span class="chip outline" title="${esc(c.title)}">${esc(c.text)}</span>`).join('');
       return `<li class="card" data-urn="${s.urn}" tabindex="0">
         <span class="pin-num" style="--pin:${colourFor(s)}">${i + 1}</span>
         <div>
           <div class="card-name">${esc(s.name)}</div>
           <div class="card-meta">${meta}</div>
-          <div class="card-ofsted">${ofstedChip(s)}${concern}</div>
+          <div class="card-ofsted">${ofstedChip(s)}${concern}${demand}</div>
           ${commute.cardLine(s.urn)}
         </div>
         <button class="icon-btn" data-action="remove" title="Remove from list" aria-label="Remove ${esc(s.name)}">${ICONS.close}</button>
@@ -1371,7 +1387,7 @@ function renderDetail(s) {
     </div>
     ${sectionHtml('ofsted', isi ? 'Inspection' : 'Ofsted', ofstedChip(s), ofstedHtml(s))}
     ${sectionHtml('commute', 'Commute')}
-    ${s.admission ? sectionHtml('admissions', 'Admissions', esc(ADMISSION_GISTS[s.admission.kind] || ''), admissionHtml(s)) : ''}
+    ${s.admission ? sectionHtml('admissions', 'Admissions', esc([ADMISSION_GISTS[s.admission.kind], demandGist(s)].filter(Boolean).join(' · ')), admissionHtml(s)) : ''}
     ${sectionHtml('homes', 'Homes nearby', esc(homesGist()))}`;
   $('#sidebar').scrollTop = 0;
 
