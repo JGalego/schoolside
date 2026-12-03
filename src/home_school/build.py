@@ -4,7 +4,8 @@ The site is plain files, so everything that needs the big downloads is done here
 the London school register joined to Ofsted outcomes and DfE's application figures (with
 admissions guidance for each school) becomes `web/data/schools.json`, and the ONS borough rents become `web/data/rents.json`.
 The same data is also written as the public API in `web/api/v1/` (see `api.py`) and as a plain page
-per school in `web/school/`, with a sitemap (see `pages.py`).
+per school in `web/school/`, with a sitemap (see `pages.py`), and described for language models
+in `web/llms.txt` and `web/llms-full.txt` (see `llms.py`).
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from .config import (
 )
 from .datasets import Datasets
 from .demand import Demand
+from .llms import write_llms
 from .pages import PAGES_DIR, write_pages
 from .rents import Rents
 from .results import Results
@@ -112,6 +114,7 @@ async def build(data_dir: Path = DATA_DIR, web_dir: Path = WEB_DIR, *, force: bo
     write_json(web_dir / "data" / RENTS_JSON, rents.payload())
     api_count = write_api(web_dir, payload, rents.payload())
     page_count = write_pages(web_dir, payload, rents.payload(), SITE_URL)
+    write_llms(web_dir, payload, rents.payload(), SITE_URL)  # llms.txt and llms-full.txt
     return {"meta": payload["meta"], "rents": rents.payload(), "api_files": api_count, "pages": page_count}
 
 

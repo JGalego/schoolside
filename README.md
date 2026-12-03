@@ -58,6 +58,8 @@ curl -s https://schoolside.co.uk/api/v1/boroughs/camden.json \
 - `v1` fields may be added but not renamed or removed. Closed schools drop out of the API. Internal files in `web/data/` have no stability guarantee.
 - Reuse under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/); include `attribution` from `index.json`.
 
+For language models, [`llms.txt`](https://schoolside.co.uk/llms.txt) describes the site and this API, and [`llms-full.txt`](https://schoolside.co.uk/llms-full.txt) adds a one-line summary of every school, borough by borough. The build writes both from the same data ([`llms.py`](src/home_school/llms.py)).
+
 ## How it works
 
 - `src/home_school/` (Python) downloads and joins DfE, Ofsted and ONS data. The build writes `web/data/`, `web/api/v1/`, school and borough pages, and the sitemap.

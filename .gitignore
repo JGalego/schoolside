@@ -14,11 +14,13 @@ build/
 # Downloaded datasets, caches and your saved school list
 data/
 
-# The generated public API, school pages and sitemap
+# The generated public API, school pages, sitemap and llms.txt files
 web/api/
 web/school/
 web/school.tmp/
 web/sitemap.xml
+web/llms.txt
+web/llms-full.txt
 
 # The full-quality walkthrough is made locally by `just demo`; only the GIF is committed
 docs/demo.mp4
