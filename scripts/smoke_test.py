@@ -338,6 +338,8 @@ def discover(walk: Walk) -> None:
     walk.ok(f"browsing puts every London school on the map ({total})", shown == total > 2500 and page.inner_text("#layers-count") == "1")
     walk.ok("the distance filter waits for a home pin", page.is_disabled("[data-find='within']"))
     page.click("[data-phase='Secondary']")
+    painted = "getComputedStyle(document.querySelector(\"[data-phase='%s']\")).backgroundColor"
+    walk.ok("a chosen kind of school looks chosen", page.evaluate(painted % "Secondary") != page.evaluate(painted % "Primary"))
     page.select_option("[data-find='gender']", "Girls")
     page.wait_for_selector("[data-find-act='clear']")
     shown, total = page.evaluate(counts)
