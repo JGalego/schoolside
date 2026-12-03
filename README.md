@@ -34,9 +34,38 @@ A static web app for house-hunting around London schools. There is no server: it
 
 A school's page folds into sections (Ofsted, commute, admissions, homes) that show a one-line summary while shut, and it remembers which ones you keep open.
 
+## API
+
+The data behind the app is also published as a read-only API of static JSON files. It needs no key, and any website may call it from the browser.
+
+Base URL: `https://jgalego.github.io/schoolside/api/v1/`
+
+| Path | What it returns |
+| --- | --- |
+| [`index.json`](https://jgalego.github.io/schoolside/api/v1/index.json) | Data dates, the other paths, every borough with its slug and school count, licence and attribution |
+| [`schools.json`](https://jgalego.github.io/schoolside/api/v1/schools.json) | `{"schools": [...]}`: every London school in brief (URN, name, borough, phase, type, postcode, location, Ofsted headline and level, and the `path` of its full record) |
+| [`schools/{urn}.json`](https://jgalego.github.io/schoolside/api/v1/schools/100049.json) | One school in full: details, address, Ofsted inspections, admissions guidance and links |
+| [`boroughs/{slug}.json`](https://jgalego.github.io/schoolside/api/v1/boroughs/camden.json) | `{"name", "slug", "schools"}`: one borough's schools, in brief |
+| [`rents.json`](https://jgalego.github.io/schoolside/api/v1/rents.json) | ONS average rents for London and each borough; `state` is `error`, with a `message`, if the build could not get them |
+
+```sh
+# One school's latest Ofsted headline
+curl -s https://jgalego.github.io/schoolside/api/v1/schools/100049.json | jq .ofsted.headline
+
+# Secondary schools in Camden
+curl -s https://jgalego.github.io/schoolside/api/v1/boroughs/camden.json \
+  | jq -r '.schools[] | select(.phase_group == "Secondary") | .name'
+```
+
+- **Only `GET` of these files.** There is no server, so query strings are ignored: filter on your side. An unknown path returns GitHub Pages' HTML page with status 404.
+- **Freshness.** The files are rebuilt weekly and on changes to the app, and may be cached for 10 minutes. `index.json` gives the date of each source. Its `built_at` is the build that is live, and `content_hash` changes whenever any other file does.
+- **Stability.** Within `v1`, fields may be added but not renamed or removed. A school that closes disappears. The app's own files in `data/` carry no such promise.
+- **Limits.** GitHub Pages has a [soft bandwidth limit](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) of 100 GB a month, so please cache what you fetch.
+- **Licence.** Reuse is under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/); include the lines in `attribution` from `index.json`.
+
 ## How it works
 
-The big open datasets (the school register, Ofsted outcomes, ONS rents) are too large to fetch in a browser, so a **build step** downloads them, joins them and writes two small files into `web/data/`. The page loads those files and does everything else itself, in the browser:
+The big open datasets (the school register, Ofsted outcomes, ONS rents) are too large to fetch in a browser, so a **build step** downloads them, joins them and writes two small files into `web/data/` (and the [API](#api) files into `web/api/v1/`). The page loads the two data files and does everything else itself, in the browser:
 
 | Where | What |
 | --- | --- |
@@ -56,13 +85,13 @@ Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first
 | Recipe | What it does |
 | --- | --- |
 | `just run` | Serve `web/` (building the data first if it is missing) |
-| `just build` | Download the open data and write `web/data/` |
+| `just build` | Download the open data and write `web/data/` and `web/api/` |
 | `just refresh` | The same, ignoring cached downloads |
 | `just test` | Run the Python and JavaScript tests |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
 | `just demo` | Re-record `docs/demo.gif` (and a local `docs/demo.mp4`, which is git-ignored). Needs ffmpeg, Chrome and an internet connection |
 | `just export-shortlist` | Print the list saved by the earlier server version, ready to paste into the app |
-| `just clean-cache` | Delete downloaded data and `web/data/` |
+| `just clean-cache` | Delete downloaded data, `web/data/` and `web/api/` |
 
 Edits to `web/` show up on a browser refresh. Changes to the Python code need `just build` again.
 
@@ -70,7 +99,7 @@ Edits to `web/` show up on a browser refresh. Changes to the Python code need `j
 
 [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the tests, builds the data and deploys `web/`. It runs on every push to `main`, and **every Monday** so that new Ofsted outcomes, school register updates and ONS rents are picked up. A failed download fails the run, so the live site keeps its last good data.
 
-It only **deploys when that would change something**. Pushes that touch only Markdown or `docs/` do not start the workflow at all. Every other run still tests and builds, then `scripts/site_changed.py` compares each built file with the live site (ignoring the data's build timestamp) and skips the deploy if they are identical, which is what happens to a weekly run when no new data has been published, or to a change to the tests alone. If the live site cannot be reached it deploys. A manual run (**Actions → Run workflow**) always deploys.
+It only **deploys when that would change something**. Pushes that touch only Markdown or `docs/` do not start the workflow at all. Every other run still tests and builds, then `scripts/site_changed.py` compares each built file with the live site (ignoring the data's build timestamp; the API files are compared through the hash in their `index.json`) and skips the deploy if they are identical, which is what happens to a weekly run when no new data has been published, or to a change to the tests alone. If the live site cannot be reached it deploys. A manual run (**Actions → Run workflow**) always deploys.
 
 One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. The site is then at `https://<user>.github.io/<repo>/`. Every link in the page is relative, so it works under that sub-path.
 
@@ -126,9 +155,10 @@ Contains public sector information licensed under the Open Government Licence v3
   - `boroughs.geojson`: borough boundaries and label points.
   - `tube.js`, `tube.json`: the Tube map layer and its stations and lines.
   - `logos/`: the icons shown beside links to outside services.
-  - `data/`: generated by the build, not committed.
+  - `data/`, `api/`: generated by the build, not committed.
 - `src/home_school/` (Python, build time only):
   - `build.py`: writes `web/data/`.
+  - `api.py`: writes the public [API](#api) in `web/api/v1/`.
   - `datasets.py`: downloads, filters and caches the school register and Ofsted outcomes.
   - `ofsted.py`: turns Ofsted's management-information rows into a readable inspection history.
   - `rents.py`: finds the latest ONS rents workbook and reads the London boroughs from it.

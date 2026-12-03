@@ -4,8 +4,10 @@ Prints `deploy=true` or `deploy=false` on stdout (ready to append to $GITHUB_OUT
 reasons on stderr. The Pages workflow uses it so that a weekly run with no new data, or a push
 that does not touch the site, does not redeploy an identical copy.
 
-Every file in web/ is compared with the same file on the live site. Only `built_at`, the time
-the data files were generated, is ignored, because it differs on every build. If the live site
+Every file in web/ is compared with the same file on the live site, except the thousands of
+API files under web/api/v1/: its index.json holds a hash of all the others, so comparing that
+one covers them. Only `built_at`, the time the data files were generated, is ignored, because it
+differs on every build. If the live site
 cannot be reached, or a file is missing there, the answer is true: deploying is the safe default.
 
 Usage: python scripts/site_changed.py https://user.github.io/repo [web]
@@ -20,12 +22,14 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DATA_FILE = "data/schools.json"
+API_PREFIX = "api/v1/"
+API_INDEX = f"{API_PREFIX}index.json"
+STAMPED_FILES = {"data/schools.json", API_INDEX}  # the files that record when they were built
 
 
 def normalise(rel: str, body: bytes) -> bytes:
-    """The bytes to compare: the data file without its build timestamp, anything else as is."""
-    if rel == DATA_FILE:
+    """The bytes to compare: stamped files without their build timestamp, anything else as is."""
+    if rel in STAMPED_FILES:
         try:
             doc = json.loads(body)
             doc.get("meta", {}).pop("built_at", None)
@@ -52,8 +56,11 @@ def differences(base_url: str, web_dir: Path, get=fetch) -> list[str]:
     if get(f"{base}/index.html?nocache={nonce}") is None:
         return ["the live site could not be fetched"]  # no point asking for every file in turn
     reasons = []
+    hashed = (web_dir / API_INDEX).is_file()
     for path in sorted(p for p in web_dir.rglob("*") if p.is_file()):
         rel = path.relative_to(web_dir).as_posix()
+        if hashed and rel.startswith(API_PREFIX) and rel != API_INDEX:
+            continue  # covered by the hash in the index
         live = get(f"{base}/{rel}?nocache={nonce}")
         if live is None:
             reasons.append(f"not on the live site: {rel}")

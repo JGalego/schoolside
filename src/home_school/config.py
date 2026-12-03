@@ -17,6 +17,7 @@ REFRESH_AFTER_DAYS = int(os.environ.get("HOME_SCHOOL_REFRESH_DAYS", "7"))
 USER_AGENT = "home-school/0.1 (personal London school and housing research tool)"
 
 # DfE "Get Information about Schools" daily extract of every establishment in England.
+GIAS_PAGE = "https://get-information-schools.service.gov.uk/"
 GIAS_URL = "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata{date}.csv"
 GIAS_SCHOOL_URL = "https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/{urn}"
 

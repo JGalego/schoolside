@@ -87,3 +87,27 @@ def test_main_prints_a_value_github_can_read(tmp_path, live, capsys):
     assert site_changed.main(["site_changed.py", url, str(make_site(tmp_path / "diff", js="x"))]) == 0
     assert capsys.readouterr().out == "deploy=true\n"
     assert site_changed.main(["site_changed.py"]) == 2
+
+
+def add_api(root: Path, built_at="2026-12-01T10:00:00+00:00", content_hash="sha256:a"):
+    (root / "api" / "v1" / "schools").mkdir(parents=True)
+    (root / "api" / "v1" / "index.json").write_text(json.dumps({"meta": {"built_at": built_at, "content_hash": content_hash}}))
+    (root / "api" / "v1" / "schools" / "1.json").write_text("{}")
+    return root
+
+
+def test_the_api_is_compared_through_its_index_alone(tmp_path, live):
+    root, url = live
+    add_api(root)
+    built = add_api(make_site(tmp_path / "built"), built_at="2026-12-08T05:23:00+00:00")
+    asked = []
+
+    def get(address):
+        asked.append(address)
+        return site_changed.fetch(address)
+
+    assert site_changed.differences(url, built, get=get) == []
+    assert not any("schools/1.json" in a for a in asked)
+
+    built = add_api(make_site(tmp_path / "built2"), content_hash="sha256:b")
+    assert site_changed.differences(url, built) == ["changed: api/v1/index.json"]

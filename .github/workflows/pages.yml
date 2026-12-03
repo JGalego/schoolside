@@ -41,7 +41,7 @@ jobs:
         run: |
           uv run pytest -q
           node --test tests/js/*.test.mjs
-      - name: Download the open data and build web/data/
+      - name: Download the open data and build web/data/ and web/api/
         run: uv run python -m home_school.build
       - id: pages
         uses: actions/configure-pages@v5

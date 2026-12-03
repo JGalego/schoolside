@@ -9,11 +9,11 @@ default:
 run: _data
     uv run python -m http.server {{port}} --bind {{host}} --directory web
 
-# Download the open data and write web/data/ (downloads under a week old are reused)
+# Download the open data and write web/data/ and web/api/ (downloads under a week old are reused)
 build:
     uv run python -m home_school.build
 
-# Download the school register, Ofsted outcomes and ONS rents again, then rebuild web/data/
+# Download the school register, Ofsted outcomes and ONS rents again, then rebuild web/data/ and web/api/
 refresh:
     uv run python -m home_school.build --force
 
@@ -22,10 +22,10 @@ test:
     uv run pytest -q
     node --test tests/js/*.test.mjs
 
-# Delete downloaded data and the generated web/data/ (your school list lives in your browser, so it is kept)
+# Delete downloaded data and the generated web/data/ and web/api/ (your school list lives in your browser, so it is kept)
 clean-cache:
     rm -f data/london_schools.json data/ofsted_london.json data/rents_london.json
-    rm -rf data/raw web/data
+    rm -rf data/raw web/data web/api
 
 # Rebuild the London borough boundaries (web/boroughs.geojson) from the ONS Open Geography Portal
 boroughs:
@@ -45,4 +45,4 @@ export-shortlist:
 
 [private]
 _data:
-    @test -f web/data/schools.json || just build
+    @test -f web/data/schools.json -a -f web/api/v1/index.json || just build
