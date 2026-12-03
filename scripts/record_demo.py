@@ -56,6 +56,19 @@ CURSOR_JS = """
 })();
 """
 
+# The map cuts straight to a new zoom while recording. A browser with no graphics card takes
+# seconds to draw Leaflet's animation of a big zoom, and the video would hold that blur.
+STEADY_JS = """
+Object.defineProperty(window, 'L', {
+  configurable: true,
+  get: () => undefined,
+  set(leaflet) {
+    Object.defineProperty(window, 'L', { configurable: true, writable: true, value: leaflet });
+    leaflet.Map.mergeOptions({ zoomAnimation: false });
+  },
+});
+"""
+
 
 def serve(directory: Path) -> tuple[http.server.ThreadingHTTPServer, int]:
     class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -80,6 +93,7 @@ def record(url: str, raw_dir: Path) -> tuple[Path, float]:
             viewport=SIZE, record_video_dir=str(raw_dir), record_video_size=SIZE, permissions=["clipboard-read", "clipboard-write"]
         )
         ctx.add_init_script(CURSOR_JS)
+        ctx.add_init_script(STEADY_JS)
         page = ctx.new_page()
         started = time.time()
         page.goto(url.split("#")[0].rstrip("/").removesuffix("/map") + "/map/")  # the map, past the front page
