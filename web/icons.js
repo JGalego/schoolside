@@ -38,6 +38,10 @@ export const ICONS = {
   download: outline('<path d="M10 3.5v9M6.2 9 10 12.8 13.8 9M4 16.5h12"/>'),
   up: outline('<path d="m5 12.5 5-5 5 5"/>'),
   grip: outline(`${dot(7.5, 5)}${dot(12.5, 5)}${dot(7.5, 10)}${dot(12.5, 10)}${dot(7.5, 15)}${dot(12.5, 15)}`),
+  // What a link goes to. These are our own drawings: no other service's mark is used.
+  gov: outline('<path d="M3 7.5 10 3.5l7 4M4.5 8v6.5M8.2 8v6.5M11.8 8v6.5M15.5 8v6.5M3 16.5h14"/>'),
+  house: outline('<path d="M3.5 9.3 10 3.8l6.5 5.5M5 8.4v7.8h10V8.4M8.4 16.2v-4.4h3.2v4.4"/>'),
+  globe: outline('<circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.2 2 3.3 4.4 3.3 7.2s-1.1 5.2-3.3 7.2c-2.2-2-3.3-4.4-3.3-7.2S7.8 4.8 10 2.8Z"/>'),
   github: '<svg class="icon solid" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>',
 
   // --- filled: icon-only buttons, the home and work badges, and marks beside links ---
@@ -46,5 +50,4 @@ export const ICONS = {
   home: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6 2.6 9.1a.8.8 0 0 0 .5 1.4H4V16a1 1 0 0 0 1 1h3.2v-4.4h3.6V17H15a1 1 0 0 0 1-1v-5.5h.9a.8.8 0 0 0 .5-1.4L10 2.6Z"/></svg>',
   work: '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M7 5.8V4.7A1.7 1.7 0 0 1 8.7 3h2.6A1.7 1.7 0 0 1 13 4.7v1.1h2.5A1.5 1.5 0 0 1 17 7.3v2.5H3V7.3a1.5 1.5 0 0 1 1.5-1.5H7Zm1.5 0h3V4.7a.2.2 0 0 0-.2-.2H8.7a.2.2 0 0 0-.2.2v1.1ZM3 11.2h5.7v.9a.6.6 0 0 0 .6.6h1.4a.6.6 0 0 0 .6-.6v-.9H17v4.3a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5v-4.3Z"/></svg>',
   ext: '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" style="fill:currentColor"><path d="M11 3h6v6h-1.5V5.56l-6.47 6.47-1.06-1.06 6.47-6.47H11V3ZM4 5.5C4 4.67 4.67 4 5.5 4H9v1.5H5.5v9h9V11H16v3.5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z"/></svg>',
-  globe: '<svg class="logo" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.2 2 3.3 4.4 3.3 7.2s-1.1 5.2-3.3 7.2c-2.2-2-3.3-4.4-3.3-7.2S7.8 4.8 10 2.8Z"/></svg>',
 };

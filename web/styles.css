@@ -335,10 +335,9 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .links a:hover { text-decoration: underline; }
 .links.gov { align-items: center; gap: 4px 7px; margin-top: 6px; }
 /* A service's own icon beside a link to it. */
-.logo { width: 16px; height: 16px; flex: none; border-radius: 3px; object-fit: contain; }
 .portal-name { display: inline-flex; align-items: center; gap: 6px; }
 .portal small { display: inline-flex; align-items: center; gap: 4px; }
-.portal small .logo { width: 13px; height: 13px; border-radius: 2px; }
+.portal small .icon { width: 13px; height: 13px; }
 .compare { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .compare[hidden] { display: none; }
 .compare details { flex-basis: 100%; font-size: 14px; }
@@ -669,7 +668,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
   .rp-block .grades, .rp-block .points, .rp-block .stats { font-size: 9pt; }
   .rp-block .stat { break-inside: avoid; }
   .rp-block a { color: inherit; text-decoration: none; }
-  .rp-block .btn, .rp-block .portals, .rp-block .logo, .rp-block button { display: none; }
+  .rp-block .btn, .rp-block .portals, .rp-block a .icon, .rp-block button { display: none; }
   .rp-note { white-space: pre-wrap; }
   .rp-links { display: flex; flex-wrap: wrap; gap: 2pt 14pt; margin-top: 10pt; padding-top: 5pt; border-top: .5pt solid #bbb; font-size: 8pt; color: #444; overflow-wrap: anywhere; }
   /* One school on one sheet: the same page, set a little tighter so that it fits. */
@@ -734,7 +733,6 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
     --shadow-lg: 0 12px 32px rgba(0, 0, 0, .55);
   }
   #map .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.88) contrast(.84); }
-  .logo { background: #fff; padding: 1px; } /* several are dark drawings on nothing */
   .line-key { box-shadow: 0 0 0 1px rgba(255, 255, 255, .3); }
   .borough-label span { color: #d3dbe8; text-shadow: 0 0 3px #14181f, 0 0 3px #14181f, 0 0 6px #14181f; }
   .leaflet-bar { border-color: var(--line); }

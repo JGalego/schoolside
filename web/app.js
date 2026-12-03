@@ -65,10 +65,6 @@ function radiusLabel(r) {
   return (RADII.find(([v]) => Number(v) === Number(r)) || [null, `${r} miles`])[1];
 }
 /**
- * The icon of a service that a link goes to (the files in logos/ are each site's own favicon).
- * Decorative: the link's text already names the service.
- */
-/**
  * Print `html` on its own: it goes into #print-root, and the print styles hide the rest of the
  * page while the `printing` class is on. `kind` names the page style ('wide' is landscape).
  */
@@ -96,10 +92,6 @@ function saveFile(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// None of those services has licensed its icon to this site (the Open Government Licence leaves
-// out departments' logos), so this one line takes them all off: set it to false.
-const SERVICE_ICONS = true;
-const logo = (name) => (SERVICE_ICONS ? `<img class="logo" src="${new URL(`logos/${name}.png`, import.meta.url).href}" alt="" width="16" height="16">` : '');
 
 const prefs = (() => {
   const defaults = {
@@ -160,7 +152,6 @@ async function start() {
   state.ready = true;
   $('#search').disabled = false;
   $('#import-btn').disabled = false;
-  if (!SERVICE_ICONS) document.querySelectorAll('[data-service-icons]').forEach((el) => (el.hidden = true));
   if (TFL_RELAY) document.querySelectorAll('[data-tfl-relay-note]').forEach((el) => (el.hidden = false));
   $('#search').placeholder = 'Name, postcode or URN, e.g. Graveney';
   await loadSchools();
@@ -832,8 +823,8 @@ function boroughPopup(name, layer) {
       <button class="btn small" data-act="filter" type="button">${state.boroughFilter === name ? `${ICONS.list}Show all my schools` : `${ICONS.filter}Filter my list`}</button>
     </div>
     <div class="popup-actions">
-      <a class="btn small" href="${gov('primary')}" target="_blank" rel="noopener">${logo('govuk')}Primary admissions ${ICONS.ext}</a>
-      <a class="btn small" href="${gov('secondary')}" target="_blank" rel="noopener">${logo('govuk')}Secondary ${ICONS.ext}</a>
+      <a class="btn small" href="${gov('primary')}" target="_blank" rel="noopener">${ICONS.gov}Primary admissions ${ICONS.ext}</a>
+      <a class="btn small" href="${gov('secondary')}" target="_blank" rel="noopener">${ICONS.gov}Secondary ${ICONS.ext}</a>
     </div>`;
   div.querySelector('[data-act="zoom"]').addEventListener('click', () => {
     map.closePopup();
@@ -1099,7 +1090,7 @@ function admissionHtml(s) {
   const points = a.points.length ? `<ul class="points">${a.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : '';
   const apply = a.apply.length
     ? `<div class="portals wide">${a.apply
-        .map((x) => `<a class="btn portal" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}<small>${logo('govuk')}GOV.UK · ${esc(a.council)} ${ICONS.ext}</small></a>`)
+        .map((x) => `<a class="btn portal" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}<small>${ICONS.gov}GOV.UK · ${esc(a.council)} ${ICONS.ext}</small></a>`)
         .join('')}</div>
       <p class="note">You apply through the council where you live, which may not be ${esc(a.council)}. These links go to ${esc(a.council)}'s page on GOV.UK, which leads to the council's own application.</p>`
     : '';
@@ -1233,7 +1224,7 @@ function renderCompare(shown) {
           .join('')}
       </details>`
     : '';
-  box.innerHTML = `${url ? link(url, label, logo('govuk')) : `<button class="btn small" type="button" disabled>${logo('govuk')}${label}</button>`}
+  box.innerHTML = `${url ? link(url, label, ICONS.gov) : `<button class="btn small" type="button" disabled>${ICONS.gov}${label}</button>`}
     <span class="muted small">on DfE school profiles (beta)</span>${picker}`;
 }
 
@@ -1756,9 +1747,9 @@ function renderDetail(s) {
       ${factLines(s)}
       <div class="links">
         ${textLink(s.website, 'Website', ICONS.globe)}
-        ${textLink(s.ofsted?.report_url, isi ? 'ISI reports' : 'Ofsted reports', logo(isi ? 'isi' : 'ofsted'))}
+        ${textLink(s.ofsted?.report_url, isi ? 'ISI reports' : 'Ofsted reports', ICONS.report)}
       </div>
-      ${gov.length ? `<div class="links gov">${logo('govuk')}${gov.join('<span class="muted" aria-hidden="true">·</span>')}</div>` : ''}
+      ${gov.length ? `<div class="links gov">${ICONS.gov}${gov.join('<span class="muted" aria-hidden="true">·</span>')}</div>` : ''}
     </div>
     ${sectionHtml('ofsted', isi ? 'Inspection' : 'Ofsted', ofstedChip(s), ofstedHtml(s))}
     ${s.results ? sectionHtml('results', 'Results', esc(resultGist(s)), resultsHtml(s)) : ''}
@@ -1844,7 +1835,7 @@ function ofstedHtml(s) {
   let h = '';
   if (!o.available) {
     const isi = o.inspectorate === 'ISI';
-    return `<p class="muted">${esc(o.note || 'No inspection data.')}</p>${o.report_url ? `<p>${link(o.report_url, isi ? 'Independent Schools Inspectorate' : 'Find reports on Ofsted', logo(isi ? 'isi' : 'ofsted'))}</p>` : ''}`;
+    return `<p class="muted">${esc(o.note || 'No inspection data.')}</p>${o.report_url ? `<p>${link(o.report_url, isi ? 'Independent Schools Inspectorate' : 'Find reports on Ofsted', ICONS.report)}</p>` : ''}`;
   }
   const colour = LEVELS[o.level || 0].colour;
   const since = o.since ? `<div class="small muted">Ungraded inspection ${esc(monthYear(o.since.date))}: ${esc(o.since.outcome)}</div>` : '';
@@ -1959,7 +1950,7 @@ function updatePortals(s) {
   const rent = prefs.mode === 'rent';
   const max = rent ? prefs.maxRent : prefs.maxPrice;
   box.innerHTML = portalLinks(s.postcode, prefs.radius, prefs.minBeds, max, prefs.mode)
-    .map((p) => `<a class="btn portal" href="${esc(p.url)}" target="_blank" rel="noopener"><span class="portal-name">${logo(p.id)}${esc(p.name)}</span><small>${rent ? 'rentals' : 'live listings'} ${ICONS.ext}</small></a>`)
+    .map((p) => `<a class="btn portal" href="${esc(p.url)}" target="_blank" rel="noopener"><span class="portal-name">${ICONS.house}${esc(p.name)}</span><small>${rent ? 'rentals' : 'live listings'} ${ICONS.ext}</small></a>`)
     .join('');
   const maxLabel = max ? (rent ? `up to ${gbp.format(Number(max))} pcm` : `up to ${shortPrice(Number(max))}`) : null;
   const filters = [prefs.minBeds ? `${prefs.minBeds}+ bedrooms` : null, maxLabel].filter(Boolean);

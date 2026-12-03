@@ -37,3 +37,8 @@ test('a button whose words change keeps them in a span, so its icon survives', (
     assert.match(html, new RegExp(`id="${id}"[^>]*data-icon="\\w+"[^>]*><span>`), id);
   }
 });
+
+test('no other service lends its logo to the site', () => {
+  assert.ok(!readdirSync(web).includes('logos'));
+  for (const file of [...scripts, 'map/index.html', 'index.html']) assert.ok(!read(file).includes('logos/'), file);
+});

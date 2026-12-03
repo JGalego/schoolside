@@ -145,8 +145,8 @@ Contains public sector information licensed under the Open Government Licence v3
 
 Schoolside uses TfL line colours, not the TfL logo or roundel. Check [TfL's terms](https://tfl.gov.uk/corporate/terms-and-conditions/transport-data-service) before reusing its data or branding.
 
-External favicons identify link destinations and do not imply affiliation. The Open Government Licence [excludes departmental logos](https://www.nationalarchives.gov.uk/information-management/re-using-public-sector-information/uk-government-licensing-framework/open-government-licence/exceptions-to-ogl/). To disable the icons, set `SERVICE_ICONS` to `false` in [`web/app.js`](web/app.js) and remove `web/logos/`.
+Links to other services carry Schoolside's own icons. Their logos are not used: the Open Government Licence [excludes departmental logos](https://www.nationalarchives.gov.uk/information-management/re-using-public-sector-information/uk-government-licensing-framework/open-government-licence/exceptions-to-ogl/), and the others have not licensed theirs.
 
 ## Licence
 
-The code is under the [MIT License](LICENSE). It does not cover the data the site shows (see [Attribution](#attribution)), the map tiles, or the other services' icons in `web/logos/`: those stay under their owners' terms.
+The code is under the [MIT License](LICENSE). It does not cover the data the site shows (see [Attribution](#attribution)) or the map tiles: those stay under their owners' terms.
