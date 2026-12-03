@@ -51,6 +51,7 @@ def page() -> str:
   body {{ margin: 0; width: {WIDTH}px; height: {HEIGHT}px; overflow: hidden; background: #1f3a5f; color: #fff; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }}
   svg.map {{ position: absolute; inset: 0; }}
   .shade {{ position: absolute; inset: 0; background: linear-gradient(90deg, #1f3a5f 40%, rgba(31, 58, 95, .82) 52%, rgba(31, 58, 95, 0) 70%); }}
+  .credit {{ position: absolute; right: 22px; bottom: 14px; font-size: 14px; color: #8fabd0; }}
   .words {{ position: absolute; left: 76px; top: 128px; width: 700px; }}
   .words svg {{ display: block; border-radius: 24px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .18); }}
   h1 {{ margin: 30px 0 8px; font-size: 84px; line-height: 1; letter-spacing: -.02em; }}
@@ -59,6 +60,7 @@ def page() -> str:
 </style>
 <svg class="map" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">{outlines()}</svg>
 <div class="shade"></div>
+<div class="credit">Boundaries: ONS · Contains OS data © Crown copyright and database right</div>
 <div class="words">{mark}<h1>Schoolside</h1><p>The right school, right up your street.</p><p>London schools · Ofsted · results · commute · homes</p></div>
 """
 

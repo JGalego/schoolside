@@ -103,7 +103,10 @@ function saveFile(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const logo = (name) => `<img class="logo" src="logos/${name}.png" alt="" width="16" height="16">`;
+// None of those services has licensed its icon to this site (the Open Government Licence leaves
+// out departments' logos), so this one line takes them all off: set it to false.
+const SERVICE_ICONS = true;
+const logo = (name) => (SERVICE_ICONS ? `<img class="logo" src="logos/${name}.png" alt="" width="16" height="16">` : '');
 
 const prefs = (() => {
   const defaults = {
@@ -164,6 +167,7 @@ async function start() {
   state.ready = true;
   $('#search').disabled = false;
   $('#import-btn').disabled = false;
+  if (!SERVICE_ICONS) document.querySelectorAll('[data-service-icons]').forEach((el) => (el.hidden = true));
   if (TFL_RELAY) document.querySelectorAll('[data-tfl-relay-note]').forEach((el) => (el.hidden = false));
   $('#search').placeholder = 'Name, postcode or URN, e.g. Graveney';
   await loadSchools();
@@ -2200,7 +2204,7 @@ function sideTable({ controls = true, places = true } = {}) {
 
 /** Where the table's figures come from, in one paragraph. */
 function tableSources(journeys, dated = true) {
-  const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}.` : '';
+  const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}. Powered by TfL Open Data.` : '';
   return `Ofsted outcomes to ${esc(db.meta.ofsted_as_at || 'n/a')}. Results: DfE; the expected standard is in reading, writing and maths at the end of primary, Attainment 8 is a GCSE points average. First choices per place: DfE, entry in September ${esc(db.meta.demand?.year ?? 'n/a')}; a school can be oversubscribed with fewer first choices than places.${when} Sold prices: HM Land Registry. Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}.${dated ? ` Schoolside, ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}.` : ''}`;
 }
 
@@ -2476,7 +2480,7 @@ function sheetHtml(s, { places, notes: withNotes }, ranked) {
     'Exam results and application figures: DfE.',
     'Sold prices: HM Land Registry.',
     `Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}.`,
-    ranked?.trip ? `Journey: TfL Journey Planner, ${esc(commute.when())}.` : '',
+    ranked?.trip ? `Journey: TfL Journey Planner, ${esc(commute.when())}. Powered by TfL Open Data.` : '',
     `Made with Schoolside (${esc(siteAddress())}) on ${esc(reportDate())}; check anything that matters with the school or the council.`,
   ];
   return `<article class="rp rp-sheet">
