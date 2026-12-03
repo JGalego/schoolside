@@ -1,6 +1,6 @@
 // Schoolside: front end (vanilla JS + Leaflet, no build step, no server).
 
-import { INDEPENDENT, LEVELS, MAP_INK, PHASES, PRICE_RAMP, inkOn, onDarkMap } from './colours.js';
+import { CASING, INDEPENDENT, LEVELS, MAP_INK, PHASES, PRICE_RAMP, dimOnDarkMap, inkOn } from './colours.js';
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { spread } from './declutter.js';
@@ -10,7 +10,7 @@ import { setupFeedback } from './feedback.js';
 import { pricesByType, saleDotRadius, salesByPostcode } from './homes.js';
 import { ICONS } from './icons.js';
 import { snapshot, whatChanged } from './changes.js';
-import { TFL_RELAY, clock } from './journey.js';
+import { TFL_CREDIT, TFL_RELAY, clock } from './journey.js';
 import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
@@ -38,7 +38,6 @@ const DARK = window.matchMedia('(prefers-color-scheme: dark)');
 const scheme = () => (DARK.matches ? 'dark' : 'light');
 const priceRamp = () => PRICE_RAMP[scheme()];
 const mapInk = () => MAP_INK[scheme()];
-const lineColour = (colour) => (DARK.matches ? onDarkMap(colour) : colour);
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -781,7 +780,7 @@ function restyleBoroughs() {
 // Borough polygons and the Tube map share the canvas with the school and sale dots; keep them
 // underneath so the dots stay clickable. Bottom to top: boroughs, Tube lines, stations.
 function restackUnderlays() {
-  for (const group of [tubeStations, tubeLines, boroughLayer]) {
+  for (const group of [tubeStations, tubeLines, tubeCasings, boroughLayer]) {
     if (group && map.hasLayer(group)) group.eachLayer((l) => l.bringToBack());
   }
 }
@@ -910,6 +909,7 @@ async function syncBoroughs() {
 
 const TUBE_ATTR = 'Powered by TfL Open Data';
 let tubeLayer = null;
+const tubeCasings = L.layerGroup(); // pale edges under the dimmer lines, on the dark map
 const tubeLines = L.layerGroup();
 const tubeStations = L.layerGroup();
 
@@ -924,6 +924,7 @@ function tubeScale() {
 function scaleTube() {
   if (!tubeLayer || !map.hasLayer(tubeLayer)) return;
   const { line, radius, ring } = tubeScale();
+  tubeCasings.eachLayer((l) => l.setStyle({ weight: line + 2.5 }));
   tubeLines.eachLayer((l) => l.setStyle({ weight: line }));
   tubeStations.eachLayer((l) => l.setStyle({ radius, weight: ring }));
 }
@@ -931,11 +932,13 @@ map.on('zoomend', scaleTube);
 
 function drawTube(data) {
   for (const s of tubeSegments(data)) {
-    L.polyline(s.path, { renderer: canvas, color: lineColour(s.colour), weight: 3, opacity: 0.85, lineCap: 'butt', dashArray: s.dashArray, interactive: false }).addTo(tubeLines);
+    const shape = { renderer: canvas, lineCap: 'butt', interactive: false };
+    if (DARK.matches && dimOnDarkMap(s.colour)) L.polyline(s.path, { ...shape, color: CASING, weight: 5.5, opacity: 0.8 }).addTo(tubeCasings);
+    L.polyline(s.path, { ...shape, color: s.colour, weight: 3, opacity: 0.85, dashArray: s.dashArray }).addTo(tubeLines);
   }
   for (const station of data.stations) {
     const served = stationLines(data, station)
-      .map((l) => `<div class="li"><span class="line-key" style="background:${lineColour(l.colour)}"></span>${esc(l.name)}</div>`)
+      .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
       .join('');
     L.circleMarker([station.lat, station.lng], { renderer: canvas, radius: 3.4, weight: 1.2, color: '#2b3442', fillColor: '#ffffff', fillOpacity: 1 })
       .bindTooltip(`<strong>${esc(station.name)}</strong>${served}`, { direction: 'top', offset: [0, -4] })
@@ -948,7 +951,7 @@ function drawTube(data) {
 function tubeLegend() {
   return `<details class="key-lines" ${state.keyLinesOpen ? 'open' : ''}><summary>Tube and rail lines</summary>${lineGroups(state.tube)
     .map(([title, members]) => `<h5>${title}</h5><div class="cols">${members
-      .map((l) => `<div class="li"><span class="line-key" style="background:${lineColour(l.colour)}"></span>${esc(l.name)}</div>`)
+      .map((l) => `<div class="li"><span class="line-key" style="background:${l.colour}"></span>${esc(l.name)}</div>`)
       .join('')}</div>`)
     .join('')}</details>`;
 }
@@ -976,7 +979,7 @@ async function syncTube() {
   if (!prefs.showTube) return; // switched off again while loading
   if (!tubeLayer) {
     drawTube(state.tube);
-    tubeLayer = L.layerGroup([tubeLines, tubeStations]);
+    tubeLayer = L.layerGroup([tubeCasings, tubeLines, tubeStations]);
   }
   tubeLayer.addTo(map);
   scaleTube();
@@ -2349,7 +2352,7 @@ function sideTable({ controls = true, places = true } = {}) {
 
 /** Where the table's figures come from, in one paragraph. */
 function tableSources(journeys, dated = true) {
-  const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}. Powered by TfL Open Data.` : '';
+  const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}. ${TFL_CREDIT}` : '';
   return `Ofsted outcomes to ${esc(db.meta.ofsted_as_at || 'n/a')}. Results: DfE; the expected standard is in reading, writing and maths at the end of primary, Attainment 8 is a GCSE points average. First choices per place: DfE, entry in September ${esc(db.meta.demand?.year ?? 'n/a')}; a school can be oversubscribed with fewer first choices than places.${when} Sold prices: HM Land Registry. Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}.${dated ? ` Schoolside, ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}.` : ''}`;
 }
 
@@ -2625,7 +2628,7 @@ function sheetHtml(s, { places, notes: withNotes }, ranked) {
     'Exam results and application figures: DfE.',
     'Sold prices: HM Land Registry.',
     `Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}.`,
-    ranked?.trip ? `Journey: TfL Journey Planner, ${esc(commute.when())}. Powered by TfL Open Data.` : '',
+    ranked?.trip ? `Journey: TfL Journey Planner, ${esc(commute.when())}. ${TFL_CREDIT}` : '',
     `Made with Schoolside (${esc(siteAddress())}) on ${esc(reportDate())}; check anything that matters with the school or the council.`,
   ];
   return `<article class="rp rp-sheet">
@@ -2785,6 +2788,7 @@ commute = createCommute({
 DARK.addEventListener('change', () => {
   paintBoroughs();
   if (tubeLayer) {
+    tubeCasings.clearLayers();
     tubeLines.clearLayers();
     tubeStations.clearLayers();
     drawTube(state.tube);

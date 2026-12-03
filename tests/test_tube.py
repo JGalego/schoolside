@@ -50,6 +50,9 @@ def test_network_joins_interchanges_and_shared_stretches():
 
 def test_committed_tube_map_is_complete_and_consistent():
     data = json.loads((WEB_DIR / "tube.json").read_text(encoding="utf-8"))
+    assert data["attribution"] == build_tube.ATTRIBUTION
+    assert "Powered by TfL Open Data" in data["attribution"] and "Geomni" in data["attribution"]
+    assert {i: line["colour"] for i, line in data["lines"].items()} == build_tube.COLOURS
     assert set(data["lines"]) == set(build_tube.COLOURS)
     assert len(data["stations"]) > 400
     for s in data["stations"]:

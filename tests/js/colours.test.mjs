@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { DARK_INK, DARK_MAP, LEVELS, LIGHT_INK, MAP_INK, PHASES, PRICE_RAMP, contrast, inkOn, onDarkMap } from '../../web/colours.js';
+import { CASING, DARK_INK, DARK_MAP, LEVELS, LIGHT_INK, MAP_INK, PHASES, PRICE_RAMP, contrast, dimOnDarkMap, inkOn } from '../../web/colours.js';
+import { TFL_CREDIT } from '../../web/journey.js';
 
 const read = (name) => readFileSync(new URL(`../../web/${name}`, import.meta.url), 'utf8');
 const token = (css, name) => css.match(new RegExp(`${name}:\\s*(#[0-9a-f]{3,6})`, 'i'))[1].replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
@@ -69,10 +70,16 @@ test('in the dark, grade labels and the chosen buttons can be read', () => {
 });
 
 test('the dark map shows every Tube line, price and drawing', () => {
+  // TfL's colours are left alone: a line too dim to follow gets a pale edge instead.
   const { lines } = JSON.parse(read('tube.json'));
-  for (const { colour } of Object.values(lines)) assert.ok(contrast(onDarkMap(colour), DARK_MAP) >= 2.6, `${colour} drawn ${onDarkMap(colour)}`);
-  assert.equal(onDarkMap('#ffd300'), '#ffd300'); // bright ones keep their own colour
+  assert.ok(contrast(CASING, DARK_MAP) >= 7);
+  for (const { colour } of Object.values(lines)) assert.ok(contrast(colour, dimOnDarkMap(colour) ? CASING : DARK_MAP) >= 2.6, colour);
+  assert.ok(dimOnDarkMap('#000000') && dimOnDarkMap('#003688') && !dimOnDarkMap('#ffd300'));
   const ramp = PRICE_RAMP.dark.map((c) => contrast(c, DARK_MAP));
   assert.ok(ramp[0] >= 2.3 && ramp.every((r, i) => !i || r > ramp[i - 1]), ramp.join());
   for (const colour of [MAP_INK.dark.line, MAP_INK.dark.edge, MAP_INK.dark.mark]) assert.ok(contrast(colour, DARK_MAP) >= 3, colour);
+});
+
+test('printed journeys carry the same TfL statements as the Tube data', () => {
+  assert.equal(TFL_CREDIT, JSON.parse(read('tube.json')).attribution);
 });

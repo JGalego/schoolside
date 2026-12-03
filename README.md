@@ -143,7 +143,7 @@ Home and work pins are stored in your browser and excluded from share links. Jou
 
 Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right. Powered by TfL Open Data; contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.
 
-Schoolside uses TfL line colours, not the TfL logo or roundel. Check [TfL's terms](https://tfl.gov.uk/corporate/terms-and-conditions/transport-data-service) before reusing its data or branding.
+TfL data is used under [TfL's Transport Data Service terms](https://tfl.gov.uk/corporate/terms-and-conditions/transport-data-service), based on the Open Government Licence 2.0: credit it as above, keep within 500 requests a minute and follow its [branding guidelines](https://tfl.gov.uk/info-for/open-data-users/design-and-branding/). Schoolside keeps TfL's line colours as they are and uses no TfL logo, roundel or typeface. TfL also asks users of its API to register for a key: if you run your own copy, [set up the relay](worker/README.md#journeys-with-a-tfl-key-optional-off-by-default).
 
 Links to other services carry Schoolside's own icons. Their logos are not used: the Open Government Licence [excludes departmental logos](https://www.nationalarchives.gov.uk/information-management/re-using-public-sector-information/uk-government-licensing-framework/open-government-licence/exceptions-to-ogl/), and the others have not licensed theirs.
 

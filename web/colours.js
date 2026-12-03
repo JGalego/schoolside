@@ -59,13 +59,11 @@ export const MAP_INK = {
 };
 
 export const DARK_MAP = '#1e1e1e';
+/** The pale edge drawn round a line too dark to follow on the dark map. */
+export const CASING = '#e8e8e8';
 
-const mixed = (hex, share) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - share) + 255 * share).toString(16).padStart(2, '0')).join('')}`;
-
-/** A line's colour on the dark map: itself if it can be seen there, otherwise paler. */
-export function onDarkMap(colour) {
-  if (colour === '#000000') return '#f0f0f0'; // the Northern line, drawn white as on dark Tube maps
-  let share = 0;
-  while (share < 1 && contrast(mixed(colour, share), DARK_MAP) < 2.6) share += 0.05;
-  return mixed(colour, share);
-}
+/**
+ * Whether a line needs that edge. TfL asks that the colours of its lines are left as they are,
+ * so a dim one is helped from outside rather than repainted.
+ */
+export const dimOnDarkMap = (colour) => contrast(colour, DARK_MAP) < 2.6;

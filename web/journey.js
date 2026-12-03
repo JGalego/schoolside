@@ -11,6 +11,8 @@ export const TFL_API = 'https://api.tfl.gov.uk';
 // worker/README.md), such as 'https://schoolside-feedback.<you>.workers.dev'. Empty, or if it
 // fails, journeys are asked of TfL directly.
 export const TFL_RELAY = '';
+// The two statements TfL's licence asks for, to go wherever its data is passed on, as in print.
+export const TFL_CREDIT = 'Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.';
 const RAIL = ['tube', 'dlr', 'overground', 'elizabeth-line', 'tram'];
 export const PREFERENCES = {
   fastest: { label: 'Best times', tfl: 'leasttime' },

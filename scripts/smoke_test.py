@@ -323,6 +323,12 @@ def dark(walk: Walk) -> None:
     tiles = "getComputedStyle(document.querySelector('#map .leaflet-tile-pane')).filter"
     walk.ok("so does the app, map and all", "invert(1)" in page.evaluate(tiles) and page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == deep)
     walk.readable(page, "the list in the dark")
+    page.click(".map-layers summary")
+    page.check("#toggle-tube")
+    page.wait_for_selector(".key-lines")
+    page.keyboard.press("Escape")
+    swatches = page.eval_on_selector_all(".key-lines .line-key", "els => els.map(e => e.style.backgroundColor || e.style.background)")
+    walk.ok("the Tube lines keep TfL's colours in the dark", "rgb(0, 0, 0)" in swatches and "rgb(0, 54, 136)" in swatches)
     page.click(".card >> nth=0")
     page.wait_for_selector(".sale")
     page.click("[data-section='admissions'] > summary")

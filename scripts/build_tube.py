@@ -22,6 +22,9 @@ OUT = Path(__file__).resolve().parent.parent / "web" / "tube.json"
 DECIMALS = 5  # about a metre
 SAME_STATION_METRES = 400  # stops with one name this close together are one station
 
+# Goes with the file, which passes TfL's data on: the statements its licence asks for.
+ATTRIBUTION = "Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019."
+
 # TfL's line colours.
 COLOURS = {
     "bakerloo": "#b36305",
@@ -109,6 +112,7 @@ def network(lines: list[dict], routes: dict[str, dict]) -> dict:
         lat, lng = centre(s["points"])
         out.append({"name": s["name"], "lat": lat, "lng": lng, "lines": sorted(s["lines"])})
     return {
+        "attribution": ATTRIBUTION,
         "lines": {
             line["id"]: {"name": line["name"], "mode": line["modeName"], "colour": COLOURS[line["id"]]}
             for line in sorted(lines, key=lambda line: line["id"])
