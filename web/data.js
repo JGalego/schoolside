@@ -55,6 +55,15 @@ export class SchoolData {
     return { added: this.shortlist.add(urn), school };
   }
 
+  /** Put a school at position `index` in the list (0 is first). The list's order is your order of preference. */
+  move(urn, index) {
+    // Positions count the schools on show, so step over any saved URN the register no longer has.
+    const shown = this.list().schools.map((s) => s.urn);
+    const all = this.shortlist.urns();
+    const at = Math.max(0, Math.min(shown.length - 1, index));
+    return this.shortlist.move(urn, all.indexOf(shown[at]));
+  }
+
   remove(urn) {
     if (!this.shortlist.remove(urn)) throw new Error('That school is not on your list');
     return { removed: urn };

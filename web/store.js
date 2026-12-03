@@ -45,6 +45,20 @@ export class Shortlist {
     return true;
   }
 
+  /**
+   * Move a school to position `index` (0 is first); the others keep their order around it.
+   * Returns false if it was not on the list or is already there.
+   */
+  move(urn, index) {
+    const from = this.items.findIndex((x) => x.urn === urn);
+    const to = Math.max(0, Math.min(this.items.length - 1, Math.trunc(index)));
+    if (from < 0 || Number.isNaN(to) || from === to) return false;
+    const [item] = this.items.splice(from, 1);
+    this.items.splice(to, 0, item);
+    this.#write();
+    return true;
+  }
+
   /** Remove a school; returns false if it was not on the list. */
   remove(urn) {
     const before = this.items.length;
@@ -52,6 +66,46 @@ export class Shortlist {
     if (this.items.length === before) return false;
     this.#write();
     return true;
+  }
+}
+
+const NOTES_KEY = 'schoolside-notes';
+export const MAX_NOTE = 2000;
+
+/**
+ * What the user has jotted down about each school. Like the list, it stays in this browser: it
+ * is not part of a share link and is sent nowhere.
+ */
+export class Notes {
+  constructor(storage = defaultStorage()) {
+    this.storage = storage;
+    this.items = {};
+    try {
+      const parsed = JSON.parse(storage?.getItem(NOTES_KEY) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [urn, text] of Object.entries(parsed)) {
+          if (/^\d+$/.test(urn) && typeof text === 'string' && text.trim()) this.items[urn] = text.slice(0, MAX_NOTE);
+        }
+      }
+    } catch {
+      /* damaged: start again */
+    }
+  }
+
+  get(urn) {
+    return this.items[urn] || '';
+  }
+
+  /** Keep a note; an empty one is forgotten. */
+  set(urn, text) {
+    const note = String(text ?? '').slice(0, MAX_NOTE);
+    if (note.trim()) this.items[urn] = note;
+    else delete this.items[urn];
+    try {
+      this.storage?.setItem(NOTES_KEY, JSON.stringify(this.items));
+    } catch {
+      /* storage full or blocked: keep going in memory */
+    }
   }
 }
 

@@ -523,6 +523,14 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
       if (ranking?.status !== 'ready') return '';
       return `<span>Quickest commute first <span class="muted">· ${esc(dayLabel())}, school by ${esc(prefs.schoolTime)}</span></span><button class="btn small" type="button">${ICONS.undo}Original order</button>`;
     },
+    /** A school's ranked commute: `{ trip }`, `{ trip: null, error }`, or nothing before it is ranked. */
+    ranked: (urn) => ranking?.rows.find((r) => r.urn === urn) || null,
+    /** How far ranking the whole list has got: null, or `{ status, done, total, wait }`. */
+    rankProgress: () => ranking && { status: ranking.status, done: ranking.done, total: ranking.total, wait: ranking.wait },
+    /** Work out a commute for every school on the list. */
+    rank,
+    /** The day and school start the journeys are planned for, in words. */
+    when: () => `${dayLabel()}, school by ${prefs.schoolTime}`,
     /** The commute line for a school's card; empty until it has been ranked. */
     cardLine(urn) {
       const row = ranking?.rows.find((r) => r.urn === urn);

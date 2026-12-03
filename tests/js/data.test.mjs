@@ -81,3 +81,15 @@ test('salesNear checks the school before going to the network', async () => {
   p.schools[0].lat = null;
   await assert.rejects(new SchoolData(p, new Shortlist(memoryStorage())).salesNear(100001, 0.5, 24), /no recorded location/);
 });
+
+test('moving a school counts the schools on show, not saved ones that have closed', () => {
+  // 424242 is no longer in the register, so it has no row to drop a school onto.
+  const storage = memoryStorage({ 'schoolside-shortlist': JSON.stringify([{ urn: 100001 }, { urn: 424242 }, { urn: 100002 }, { urn: 100003 }]) });
+  const db = make(storage);
+  assert.deepEqual(db.list().schools.map((s) => s.urn), [100001, 100002, 100003]);
+  assert.equal(db.move(100003, 1), true);
+  assert.deepEqual(db.list().schools.map((s) => s.urn), [100001, 100003, 100002]);
+  assert.equal(db.move(100001, 2), true);
+  assert.deepEqual(db.list().schools.map((s) => s.urn), [100003, 100002, 100001]);
+  assert.equal(db.move(100001, 2), false, 'already there');
+});

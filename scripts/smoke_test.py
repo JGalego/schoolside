@@ -203,7 +203,7 @@ def first_visit(walk: Walk) -> None:
     page.click(".card >> nth=0")
     page.wait_for_selector("#detail-view:not([hidden]) [data-section='ofsted']")
     sections = page.eval_on_selector_all("#detail-view [data-section]", "els => els.map(e => e.dataset.section)")
-    walk.ok("a school opens with its sections", sections == ["ofsted", "commute", "admissions", "homes"])
+    walk.ok("a school opens with its sections", sections == ["ofsted", "commute", "admissions", "homes", "notes"])
     page.click("[data-section='admissions'] > summary")
     walk.ok("admissions shows the application figures", page.locator("#admissions .demand .stat").count() == 3)
     page.wait_for_selector(".sale")
@@ -277,6 +277,44 @@ def commute(walk: Walk) -> None:
     page.context.close()
 
 
+def side_by_side(walk: Walk) -> None:
+    print("Side by side")
+    page = walk.open(places=True)
+    walk.add_list(page, 3)
+    page.evaluate("window.print = () => { window.printed = document.querySelector('#print-root').textContent; }")
+    page.click("#table-btn")
+    page.wait_for_selector("#table .side tr[data-urn]")
+    rows = "Array.from(document.querySelectorAll('#table tr[data-urn]'), r => r.dataset.urn)"
+    before = page.evaluate(rows)
+    walk.ok("the table has a row for every school", len(before) == 3)
+    page.click("[data-tool='sold']")
+    page.click("[data-tool='commute']")
+    page.wait_for_function("!document.querySelector('#table [data-tool]')")
+    filled = page.locator("#table td[data-label='Commute'] strong").count(), page.locator("#table td[data-label='Homes sold nearby'] strong").count()
+    walk.ok("commutes and sold prices fill in for every school", filled == (3, 3))
+    page.click("#table tr[data-urn] >> nth=0 >> [data-move='1']")
+    page.wait_for_function(f"{rows}[1] === '{before[0]}'")
+    cards = page.eval_on_selector_all(".card", "els => els.map(e => e.dataset.urn)")
+    walk.ok("moving a row down reorders the list and its pins", cards == [before[1], before[0], before[2]])
+    grip = page.locator("#table tr[data-urn] >> nth=2 >> .grip").bounding_box()
+    top = page.locator("#table tr[data-urn] >> nth=0 >> .c-name").bounding_box()
+    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(top["x"] + 40, top["y"] + 30, steps=6)
+    page.mouse.move(top["x"] + 40, top["y"] + 5, steps=4)
+    page.mouse.up()
+    page.wait_for_function(f"{rows}[0] === '{before[2]}'")
+    walk.ok("dragging a row by its handle moves it")
+    page.fill("#table tr[data-urn] >> nth=0 >> textarea", "Ask about the waiting list")
+    page.evaluate("document.querySelector('#table-print').click()")
+    walk.ok("printing takes the table and the note", "Ask about the waiting list" in page.evaluate("window.printed || ''"))
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    page.click("#table tr[data-urn] >> nth=0 >> [data-open]")
+    page.wait_for_selector("#detail-view:not([hidden]) [data-section='notes']")
+    walk.ok("the note is on the school's own page too", "Ask about the waiting list" in page.inner_text("#gist-notes"))
+    page.context.close()
+
+
 def shared_link(walk: Walk) -> None:
     print("A shared link")
     page = walk.open(path="#schools=137005,100054")
@@ -317,7 +355,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (first_visit, discover, commute, shared_link, phone):
+        for part in (first_visit, discover, commute, side_by_side, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

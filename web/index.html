@@ -68,7 +68,10 @@
         <section class="panel list-panel">
           <div class="list-head">
             <h2>Your schools <span id="count" class="count"></span></h2>
-            <button type="button" id="share-btn" class="btn small" data-icon="share" title="Copy a link to this list of schools" hidden>Share</button>
+            <div class="list-actions">
+              <button type="button" id="table-btn" class="btn small" data-icon="table" aria-haspopup="dialog" title="Your schools side by side: rank them, add notes, print" hidden>Side by side</button>
+              <button type="button" id="share-btn" class="btn small" data-icon="share" title="Copy a link to this list of schools" hidden>Share</button>
+            </div>
           </div>
           <div id="sort-bar" class="filter-bar" hidden></div>
           <div id="filter-bar" class="filter-bar" hidden></div>
@@ -104,6 +107,23 @@
       <div id="map" aria-label="Map of your schools"></div>
     </div>
   </main>
+
+  <!-- What "Print" prints: filled in just before, and the only thing on the paper. -->
+  <div id="print-root" class="print-root"></div>
+
+  <dialog id="table" class="table-dialog" aria-labelledby="table-heading">
+    <div class="td-head">
+      <h2 id="table-heading">Your schools, side by side</h2>
+      <div class="td-actions">
+        <button type="button" id="table-print" class="btn small" data-icon="print">Print</button>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg></button>
+      </div>
+    </div>
+    <p class="td-intro">Put them in the order you would name them on the application: drag a row by its handle, or use the arrows. The pins on the map are renumbered to match. Your notes stay in this browser and are not part of a shared link.</p>
+    <div id="table-tools" class="td-tools"></div>
+    <div id="table-body" class="td-scroll"></div>
+    <p id="table-foot" class="td-foot"></p>
+  </dialog>
 
   <dialog id="feedback" class="feedback" aria-labelledby="fb-heading">
     <form novalidate>

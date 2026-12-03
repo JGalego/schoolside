@@ -32,6 +32,7 @@ A static web app for house-hunting around London schools. There is no server: it
 8. **Tube map**: an optional layer with the Underground, DLR, Elizabeth line and London Overground in their TfL colours. Hover or tap a station to see its lines.
 9. **Commute**: pin your home and workplace (search by name, address or postcode, or click the map), and plan **home → school → work** on foot and by bus, Tube and other TfL rail (National Rail optional). You arrive at school by the time it starts and leave after the drop-off. Each half lists alternatives (best times, fewest changes, least walking, bus only, on foot) that you can switch between on the map, with the door-to-door time and how much going by the school adds. One button works out that time for every school on your list, writes it on each school's card and puts the quickest first.
 10. **Find schools you have not heard of**: *Find schools on the map* turns every open school in London into a dot and narrows them down by phase, Ofsted outcome, funding (state or independent), faith, girls or boys, and distance from your home pin. With a home pinned it also lists the nearest matches. Click a dot or a name for the school's Ofsted outcome, how sought-after it is and how far it is, and add it to your list from there.
+11. **Side by side**: one table of your whole list with each school's Ofsted outcome, first choices per place, distance from home, commute, the median price of homes sold nearby and the borough's average rent. Drag the rows (or use the arrows) into the order you would name them on the application; the list and the map's pins follow, and a line marks the six that one application takes. There is a private notes box for every school, also on the school's own page, and **Print** puts the table on paper (landscape) or into a PDF.
 
 **Feedback** (top right) takes a fault, wrong information, an idea, a question or some love, with questions to suit each, and files it as an issue in this repository. Visitors use their own GitHub account, or send it anonymously once the small [relay](worker/README.md) is deployed. The GitHub icon beside it leads to the code.
 
@@ -91,7 +92,7 @@ Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first
 | `just build` | Download the open data and write `web/data/` and `web/api/` |
 | `just refresh` | The same, ignoring cached downloads |
 | `just test` | Run the Python and JavaScript tests |
-| `just smoke` | Walk through the site in a real browser (search, paste a list, layers, a school's page, finding schools with filters, commute, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
+| `just smoke` | Walk through the site in a real browser (search, paste a list, layers, a school's page, finding schools with filters, commute, the side-by-side table, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
 | `just demo` | Re-record `docs/demo.gif` (and a local `docs/demo.mp4`, which is git-ignored). Needs ffmpeg, Chrome and an internet connection |
 | `just export-shortlist` | Print the list saved by the earlier server version, ready to paste into the app |
@@ -109,7 +110,7 @@ One-time setup: in the repository's **Settings → Pages**, set **Source** to **
 
 ## Your list lives in your browser
 
-There is no account and nothing is sent to a server. The list is stored in this browser's `localStorage`, so each browser (and each address, such as `localhost` and your Pages site) has its own. To send it to someone, use **Share**, which copies a link like `https://<user>.github.io/<repo>/#schools=100006,137005`. The link carries only the school numbers, in order, in the part after the `#`, which browsers never send to a server. Whoever opens it sees a banner naming the schools and chooses whether to add them to their own list (with Undo); nothing changes until they do. A link copied while running locally points at the published site. To move your own list between browsers, you can also use **Copy my list** under "Paste a list of schools" and paste it into the same box elsewhere. If you used the earlier server version, `just export-shortlist` prints that version's saved list in the same format.
+There is no account and nothing is sent to a server. The list, its order and your notes are stored in this browser's `localStorage`, so each browser (and each address, such as `localhost` and your Pages site) has its own. To send it to someone, use **Share**, which copies a link like `https://<user>.github.io/<repo>/#schools=100006,137005`. The link carries only the school numbers, in order, in the part after the `#`, which browsers never send to a server. Your notes are never part of it. Whoever opens it sees a banner naming the schools and chooses whether to add them to their own list (with Undo); nothing changes until they do. A link copied while running locally points at the published site. To move your own list between browsers, you can also use **Copy my list** under "Paste a list of schools" and paste it into the same box elsewhere. If you used the earlier server version, `just export-shortlist` prints that version's saved list in the same format.
 
 ## Data sources
 
@@ -154,7 +155,8 @@ Contains public sector information licensed under the Open Government Licence v3
   - `data.js`: search, your list, importing and map points, over the built data.
   - `matching.js`: free-text school name matching (normalisation, word coverage, acronyms, borough and postcode hints).
   - `homes.js`: sold prices from postcodes.io and the Land Registry.
-  - `store.js`: your list in `localStorage`.
+  - `store.js`: your list, its order and your notes in `localStorage`.
+  - `table.js`: the rows of the side-by-side table.
   - `commute.js`: the home and work pins and the commute panel; `journey.js`: planning with TfL; `places.js`: place search and saving the two places.
   - `share.js`: building and reading share links.
   - `demand.js`: the wording for a school's application figures.

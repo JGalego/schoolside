@@ -7,6 +7,8 @@ import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, 
 import { setupFeedback } from './feedback.js';
 import { ICONS } from './icons.js';
 import { buildShareUrl, parseShareHash } from './share.js';
+import { Notes } from './store.js';
+import { PREFERENCES, dropIndex, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
 
@@ -69,6 +71,22 @@ function radiusLabel(r) {
  * The icon of a service that a link goes to (the files in logos/ are each site's own favicon).
  * Decorative: the link's text already names the service.
  */
+/**
+ * Print `html` on its own: it goes into #print-root, and the print styles hide the rest of the
+ * page while the `printing` class is on. `kind` names the page style ('wide' is landscape).
+ */
+function printPage(html, kind = '') {
+  const root = $('#print-root');
+  root.className = `print-root ${kind}`;
+  root.innerHTML = html;
+  document.body.classList.add('printing');
+  window.print();
+}
+window.addEventListener('afterprint', () => {
+  document.body.classList.remove('printing');
+  $('#print-root').innerHTML = '';
+});
+
 const logo = (name) => `<img class="logo" src="logos/${name}.png" alt="" width="16" height="16">`;
 
 const prefs = (() => {
@@ -163,6 +181,7 @@ async function loadSchools() {
   renderLegend();
   renderFind();
   commute.listChanged();
+  renderTable();
   if (state.selected && !schools.some((s) => s.urn === state.selected)) {
     showList();
   }
@@ -971,6 +990,7 @@ function renderList() {
   $('#count').textContent = state.schools.length ? `(${state.schools.length})` : '';
   $('#empty').hidden = state.schools.length > 0;
   $('#share-btn').hidden = state.schools.length === 0;
+  $('#table-btn').hidden = state.schools.length < 2; // one school has nothing beside it
   // Filtering by borough hides cards, and ranking by commute reorders them, but each school keeps
   // its number, so it still matches its map pin.
   const shown = commute.order(state.schools.map((s, i) => [s, i]).filter(([s]) => !state.boroughFilter || s.la === state.boroughFilter));
@@ -1496,7 +1516,7 @@ function textLink(href, text, icon = '') {
 
 // A school's page is a stack of sections that fold down to one line each. Ofsted and homes start
 // open; the choice sticks from school to school once the user has opened or shut one.
-const SECTION_DEFAULTS = { ofsted: true, commute: () => commute.ready(), admissions: false, homes: true };
+const SECTION_DEFAULTS = { ofsted: true, commute: () => commute.ready(), admissions: false, homes: true, notes: false };
 function sectionOpen(name) {
   const fallback = SECTION_DEFAULTS[name];
   return prefs.sections[name] ?? (typeof fallback === 'function' ? fallback() : fallback);
@@ -1547,7 +1567,8 @@ function renderDetail(s) {
     ${sectionHtml('ofsted', isi ? 'Inspection' : 'Ofsted', ofstedChip(s), ofstedHtml(s))}
     ${sectionHtml('commute', 'Commute')}
     ${s.admission ? sectionHtml('admissions', 'Admissions', esc([ADMISSION_GISTS[s.admission.kind], demandGist(s)].filter(Boolean).join(' · ')), admissionHtml(s)) : ''}
-    ${sectionHtml('homes', 'Homes nearby', esc(homesGist()))}`;
+    ${sectionHtml('homes', 'Homes nearby', esc(homesGist()))}
+    ${sectionHtml('notes', 'Your notes', esc(noteGist(s.urn)), noteHtml(s))}`;
   $('#sidebar').scrollTop = 0;
 
   v.querySelector('[data-action="back"]').addEventListener('click', () => {
@@ -1967,6 +1988,230 @@ function focusSale(id, fromList) {
 }
 
 // ---------------------------------------------------------------------------
+// Side by side: the whole list in one table, to rank and annotate (table.js)
+
+const notes = new Notes();
+const tableBox = $('#table');
+const salesKey = (urn) => `${urn}|${prefs.radius}|${prefs.months}`;
+const salesFailed = new Map(); // sales key -> why the look-up failed
+let salesJob = null; // { done, total } while sold prices are fetched for the whole list
+
+const noteGist = (urn) => {
+  const text = notes.get(urn).trim().replace(/\s+/g, ' ');
+  return text ? (text.length > 44 ? `${text.slice(0, 43)}…` : text) : 'Private, kept in this browser';
+};
+const noteBox = (s, rows, hint) => `<textarea data-note="${s.urn}" rows="${rows}" maxlength="2000" aria-label="Your notes on ${esc(s.name)}" placeholder="${hint}">${esc(notes.get(s.urn))}</textarea>`;
+const noteHtml = (s) => `${noteBox(s, 4, 'The open day, who to ask, what you thought…')}<p class="note">Only you see these: they are saved in this browser, not in a shared link.</p>`;
+
+/** Make a notes box as tall as what is in it. */
+function fitNote(el) {
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+
+document.addEventListener('input', (e) => {
+  const urn = Number(e.target.dataset?.note);
+  if (!urn) return;
+  notes.set(urn, e.target.value);
+  fitNote(e.target);
+  const printed = e.target.parentElement.querySelector('.print-note'); // what the table prints in the box's place
+  if (printed) printed.textContent = e.target.value;
+  const gist = e.target.closest('[data-section="notes"]')?.querySelector('.gist');
+  if (gist) gist.textContent = noteGist(urn);
+});
+
+function openTable() {
+  tableBox.showModal();
+  renderTable();
+  if (state.rents?.state !== 'ready') loadRents().then(renderTable);
+}
+
+function renderTable() {
+  if (!tableBox.open) return;
+  // Redrawing must not interrupt someone who is typing a note.
+  const typing = document.activeElement?.matches?.('#table textarea[data-note]') ? document.activeElement : null;
+  const caret = typing && { urn: typing.dataset.note, start: typing.selectionStart, end: typing.selectionEnd };
+
+  const home = commute.home();
+  const journeys = commute.ready();
+  const rows = tableRows(state.schools, {
+    home,
+    trip: (urn) => commute.ranked(urn),
+    sold: (urn) => state.salesCache.get(salesKey(urn)),
+    rent: (school) => rentOf(state.rents?.boroughs?.[school.la]),
+    note: (urn) => notes.get(urn),
+  });
+  const byUrn = new Map(state.schools.map((x) => [x.urn, x]));
+
+  const heads = [
+    '<th class="c-rank"><span class="sr-only">Order</span></th>',
+    '<th>School</th>',
+    '<th>Ofsted</th>',
+    '<th>Sought-after <span>first choices per place</span></th>',
+    home ? '<th>From home <span>in a straight line</span></th>' : '',
+    journeys ? '<th>Commute <span>home → school → work</span></th>' : '',
+    `<th>Homes sold nearby <span>within ${esc(radiusLabel(prefs.radius))}, ${esc(PERIODS.find(([v]) => v === prefs.months)?.[1] || '')}</span></th>`,
+    `<th>Rent <span>borough average, ${esc(bedLabel())}</span></th>`,
+    '<th class="c-note">Your notes</th>',
+  ].filter(Boolean);
+
+  const dash = '<span class="muted">–</span>';
+  const body = rows.map((r, i) => {
+    const school = byUrn.get(r.urn);
+    const failed = salesFailed.get(salesKey(r.urn));
+    const cell = (label, html, cls = '') => `<td data-label="${label}"${cls ? ` class="${cls}"` : ''}><div>${html}</div></td>`;
+    const cells = [
+      `<td class="c-rank"><div class="rank">
+        <span class="grip" draggable="true" title="Drag to reorder">${ICONS.grip}</span>
+        <span class="pin-num" style="--pin:${colourFor(school)}">${r.rank}</span>
+        <span class="moves">
+          <button type="button" class="icon-btn" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(r.name)} up">${ICONS.up}</button>
+          <button type="button" class="icon-btn" data-move="1" ${i === rows.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(r.name)} down">${ICONS.more}</button>
+        </span>
+      </div></td>`,
+      `<td class="c-name"><button type="button" class="linkish find-name" data-open title="Open this school">${esc(r.name)}</button><div class="muted small">${esc(r.about)}</div></td>`,
+      cell('Ofsted', ofstedChip(school)),
+      cell('First choices per place', r.demand.length ? r.demand.map((c) => `<div title="${esc(c.title)}">${esc(c.text.replace(' first choices per place', ''))}</div>`).join('') : dash),
+      home ? cell('From home', r.miles == null ? dash : esc(milesText(r.miles))) : '',
+      journeys
+        ? cell('Commute', r.trip ? `<strong>${r.trip.minutes} min</strong><div class="muted small">leave ${r.trip.leave}</div><div class="muted small">at work ${r.trip.atWork}</div>` : r.tripError ? `<span class="muted small">${esc(r.tripError)}</span>` : dash)
+        : '',
+      cell(
+        'Homes sold nearby',
+        r.sold
+          ? r.sold.count
+            ? `<strong>${esc(shortPrice(r.sold.median))}</strong><div class="muted small">median of ${num(r.sold.count)} ${r.sold.count === 1 ? 'sale' : 'sales'}</div>`
+            : '<span class="muted small">None sold</span>'
+          : failed
+            ? `<span class="muted small" title="${esc(failed)}">Could not look up</span>`
+            : dash,
+      ),
+      cell('Rent', r.rent == null ? dash : `<strong>${esc(gbp.format(r.rent))}</strong><div class="muted small">a month, ${esc(school.la)}</div>`),
+      cell('Your notes', `${noteBox(school, 1, 'Add a note')}<div class="print-note">${esc(r.note)}</div>`, 'c-note'),
+    ].filter(Boolean);
+    const cut = i === PREFERENCES - 1 && rows.length > PREFERENCES
+      ? `<tr class="cut"><td colspan="${heads.length}">One application names up to ${PREFERENCES} schools: the ones above this line.</td></tr>`
+      : '';
+    return `<tr data-urn="${r.urn}">${cells.join('')}</tr>${cut}`;
+  });
+  $('#table-body').innerHTML = `<table class="side"><thead><tr>${heads.join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
+  for (const el of tableBox.querySelectorAll('textarea[data-note]')) fitNote(el);
+
+  // What can still be filled in, and how it is going.
+  const tools = [];
+  const progress = commute.rankProgress();
+  const allRanked = progress?.status === 'ready' && state.schools.every((x) => commute.ranked(x.urn));
+  if (journeys && !allRanked) {
+    const busy = progress?.status === 'loading';
+    tools.push(`<button type="button" class="btn small" data-tool="commute" ${busy ? 'disabled' : ''}>${ICONS.route}Work out commutes</button>
+      ${busy ? `<span class="muted small" role="status">${progress.done} of ${progress.total}${progress.wait ? ` · pausing ${progress.wait}s for TfL's limit` : ''}…</span>` : ''}`);
+  }
+  const unsold = state.schools.filter((x) => x.lat != null && !state.salesCache.has(salesKey(x.urn)));
+  if (salesJob || unsold.length) {
+    tools.push(`<button type="button" class="btn small" data-tool="sold" ${salesJob ? 'disabled' : ''}>${ICONS.buy}Look up sold prices</button>
+      ${salesJob ? `<span class="muted small" role="status">${salesJob.done} of ${salesJob.total}…</span>` : ''}`);
+  }
+  if (!journeys) tools.push(`<span class="muted small">Pin your home and work under Commute to compare the journeys.</span>`);
+  $('#table-tools').innerHTML = tools.join('');
+  const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}.` : '';
+  $('#table-foot').innerHTML = `Ofsted outcomes to ${esc(db.meta.ofsted_as_at || 'n/a')}. First choices per place: DfE, entry in September ${esc(db.meta.demand?.year ?? 'n/a')}; a school can be oversubscribed with fewer first choices than places.${when} Sold prices: HM Land Registry. Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}. Schoolside, ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}.`;
+
+  if (caret) {
+    const again = tableBox.querySelector(`textarea[data-note="${caret.urn}"]`);
+    again?.focus();
+    again?.setSelectionRange(caret.start, caret.end);
+  }
+}
+
+/** Sold prices for every school that does not have them yet, one school at a time. */
+async function loadAllSales() {
+  const todo = state.schools.filter((x) => x.lat != null && !state.salesCache.has(salesKey(x.urn)));
+  const job = (salesJob = { done: 0, total: todo.length });
+  renderTable();
+  for (const school of todo) {
+    const key = salesKey(school.urn);
+    try {
+      state.salesCache.set(key, await db.salesNear(school.urn, Number(prefs.radius), Number(prefs.months)));
+      salesFailed.delete(key);
+    } catch (e) {
+      salesFailed.set(key, e.message);
+    }
+    if (salesJob !== job) return;
+    job.done++;
+    renderTable();
+  }
+  salesJob = null;
+  renderTable();
+}
+
+async function moveSchool(urn, index, focus) {
+  if (!db.move(urn, index)) return;
+  await loadSchools(); // renumbers the pins and the cards, and redraws this table
+  if (focus) {
+    const row = tableBox.querySelector(`tr[data-urn="${urn}"]`);
+    (row?.querySelector(`[data-move="${focus}"]:not([disabled])`) || row?.querySelector('[data-move]:not([disabled])'))?.focus();
+  }
+}
+
+$('#table-btn').addEventListener('click', openTable);
+$('#table-print').addEventListener('click', () => {
+  printPage(`<h1>Your schools, side by side</h1>${$('#table-body').innerHTML}<p class="td-foot">${$('#table-foot').innerHTML}</p>`, 'wide');
+});
+tableBox.addEventListener('click', (e) => {
+  if (e.target === tableBox || e.target.closest('[data-close]')) return void tableBox.close();
+  const tool = e.target.closest('[data-tool]')?.dataset.tool;
+  if (tool === 'commute') return void commute.rank();
+  if (tool === 'sold') return void loadAllSales();
+  const row = e.target.closest('tr[data-urn]');
+  if (!row) return;
+  const urn = Number(row.dataset.urn);
+  const step = Number(e.target.closest('[data-move]')?.dataset.move);
+  if (step) {
+    moveSchool(urn, state.schools.findIndex((x) => x.urn === urn) + step, step);
+  } else if (e.target.closest('[data-open]')) {
+    tableBox.close();
+    select(urn);
+  }
+});
+
+// Dragging a row by its handle. The row under the pointer shows a line where it would land.
+let dragged = null;
+const clearDrop = () => tableBox.querySelectorAll('.drop-before, .drop-after, .dragging').forEach((el) => el.classList.remove('drop-before', 'drop-after', 'dragging'));
+tableBox.addEventListener('dragstart', (e) => {
+  const row = e.target.closest?.('.grip')?.closest('tr[data-urn]');
+  if (!row) return;
+  dragged = Number(row.dataset.urn);
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', row.querySelector('.find-name').textContent);
+  e.dataTransfer.setDragImage(row, 24, 20);
+  row.classList.add('dragging');
+});
+tableBox.addEventListener('dragover', (e) => {
+  const row = e.target.closest?.('tr[data-urn]');
+  if (dragged == null || !row) return;
+  e.preventDefault();
+  const box = row.getBoundingClientRect();
+  const lower = e.clientY > box.top + box.height / 2;
+  for (const el of tableBox.querySelectorAll('.drop-before, .drop-after')) el.classList.remove('drop-before', 'drop-after');
+  row.classList.add(lower ? 'drop-after' : 'drop-before');
+});
+tableBox.addEventListener('drop', (e) => {
+  const row = e.target.closest?.('tr[data-urn]');
+  if (dragged == null || !row) return;
+  e.preventDefault();
+  const order = state.schools.map((x) => x.urn);
+  const to = dropIndex(order.indexOf(dragged), order.indexOf(Number(row.dataset.urn)), row.classList.contains('drop-after'));
+  const urn = dragged;
+  dragged = null;
+  clearDrop();
+  moveSchool(urn, to);
+});
+tableBox.addEventListener('dragend', () => {
+  dragged = null;
+  clearDrop();
+});
+
+// ---------------------------------------------------------------------------
 
 setupFeedback({
   dialog: $('#feedback'),
@@ -1989,7 +2234,10 @@ commute = createCommute({
   toast,
   schools: () => state.schools,
   selected: () => state.schools.find((s) => s.urn === state.selected),
-  onRanking: () => renderList(),
+  onRanking: () => {
+    renderList();
+    renderTable();
+  },
   onPlaces: () => applyFind(),
 });
 renderLegend();
