@@ -28,6 +28,8 @@ Schoolside is a static web app for house-hunting around London schools. [Open th
 - **Check housing and commutes.** Map nearby sold prices by postcode, see ONS rents for the borough, or open filtered property searches on Rightmove, Zoopla and OnTheMarket. Use TfL journey times to rank schools by the trip from home to work via school.
 - **Keep a shortlist.** Reorder schools, add private notes, see changes since your last visit, share the list or export it to CSV. Print the comparison table or save a shortlist or single-school report as a PDF. The shortlist report includes your notes but omits your home, work and commutes unless you opt in.
 
+On a phone the map fills the screen, the list sits in a sheet that you pull up or down, and pins that would cover one another are nudged apart.
+
 School and borough pages work without JavaScript. Borough pages compare local 2021 Census figures for age, households and housing with London as a whole. Legacy school and shortlist links still redirect to the map. The app's **Feedback** form opens a GitHub issue; anonymous submissions require the [relay](worker/README.md).
 
 ## API

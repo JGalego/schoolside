@@ -2,6 +2,7 @@
 
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
+import { spread } from './declutter.js';
 import { demandChips, demandDetail, demandGist } from './demand.js';
 import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
@@ -12,6 +13,7 @@ import { TFL_RELAY, clock } from './journey.js';
 import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
+import { createSheet } from './sheet.js';
 import { Notes, Seen } from './store.js';
 import { PREFERENCES, dropIndex, tableCsv, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
@@ -338,6 +340,12 @@ function syncLayerBoxes() {
 
 const NARROW = window.matchMedia('(max-width: 860px)');
 const keyOpen = () => prefs.keyOpen ?? !NARROW.matches;
+// On a narrow screen the list is a sheet over the bottom of the map.
+const sheet = createSheet({ layout: $('.layout'), sidebar: $('#sidebar'), handle: $('#sheet-handle'), media: NARROW, onResize: () => map.invalidateSize() });
+// Typing needs room, above all with a phone's keyboard up.
+$('#sidebar').addEventListener('focusin', (e) => {
+  if (e.target.matches('textarea, input[type="search"], input[type="text"]')) sheet.set('full');
+});
 
 let legendEl;
 const legend = L.control({ position: 'bottomright' });
@@ -371,6 +379,7 @@ map.attributionControl.getContainer().addEventListener('click', (e) => {
   e.preventDefault();
   const about = $('#about');
   about.open = true;
+  sheet.set('full');
   about.scrollIntoView({ block: 'end', behavior: 'smooth' });
   about.querySelector('summary').focus({ preventScroll: true });
 });
@@ -415,7 +424,39 @@ function renderMarkers() {
     m.addTo(layers.schools);
     markers.set(s.urn, m);
   });
+  declutterPins();
 }
+
+const PIN_RADIUS = 14;
+
+/** Nudge apart the pins that would hide one another: the list's schools, home and work. The open
+ *  school stays where it is, and the rest make room. */
+function declutterPins() {
+  const pins = state.schools
+    .filter((s) => markers.has(s.urn))
+    .map((s) => ({ marker: markers.get(s.urn), ...(s.urn === state.selected ? { r: 18, weight: 0 } : { r: PIN_RADIUS, weight: 1 }) }));
+  for (const marker of commute?.placeMarkers() || []) pins.push({ marker, r: PIN_RADIUS, weight: 2 });
+  const offsets = spread(pins.map((p) => ({ ...map.latLngToLayerPoint(p.marker.getLatLng()), r: p.r, weight: p.weight })));
+  offsets.forEach((offset, i) => nudge(pins[i].marker, offset));
+}
+
+/** Draw a pin `dx`, `dy` pixels from its place, with a stem back to it if that is far enough to show. */
+function nudge(marker, { dx, dy }) {
+  const el = marker.getElement();
+  if (!el) return;
+  el.style.marginLeft = `${dx - PIN_RADIUS}px`;
+  el.style.marginTop = `${dy - PIN_RADIUS}px`;
+  let stem = el.querySelector('.stem');
+  const length = Math.hypot(dx, dy);
+  if (length < 6) {
+    stem?.remove();
+    return;
+  }
+  if (!stem) stem = el.appendChild(Object.assign(document.createElement('i'), { className: 'stem' }));
+  stem.style.width = `${length}px`;
+  stem.style.transform = `rotate(${Math.atan2(-dy, -dx)}rad)`;
+}
+map.on('zoomend', declutterPins);
 
 function fitAll() {
   const pts = state.schools.filter((s) => s.lat != null).map((s) => [s.lat, s.lng]);
@@ -639,9 +680,9 @@ function fitReach() {
 function showOnMap(urn) {
   const dot = allMarkers.get(urn);
   if (!dot) return;
+  sheet.showMap();
   map.setView(dot.getLatLng(), Math.max(map.getZoom(), 15));
   dot.openPopup();
-  if (NARROW.matches) $('#map').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 findBox.addEventListener('click', (e) => {
@@ -1026,6 +1067,7 @@ function renderRentPanel(s) {
     <p><button class="btn small" type="button" id="rent-map" aria-pressed="${Boolean(prefs.showRents)}">${ICONS.map}${prefs.showRents ? 'Hide rents on the map' : 'Compare boroughs on the map'}</button></p>
     <p class="note">ONS Price Index of Private Rents, ${esc(monthYear(`${r.month}-01`))}: mean monthly rent across private lettings in ${esc(s.la)}, new and existing tenancies. These are borough-wide averages, not asking prices near the school: use the portal buttons for live listings.</p>`;
   $('#rent-map').addEventListener('click', () => {
+    sheet.showMap();
     setLayer('showRents', !prefs.showRents);
     renderRentPanel(s);
     $('#rent-map')?.focus();
@@ -1206,6 +1248,7 @@ async function addSchool(urn, { stay = false } = {}) {
     const card = document.querySelector(`.card[data-urn="${urn}"]`);
     if (!stay) card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     card?.classList.add('flash');
+    if (!stay) sheet.showMap();
     if (!stay && school.lat != null) map.panTo([school.lat, school.lng]);
     toast(added ? `Added ${school.name}` : `${school.name} is already on your list`);
   } catch (e) {
@@ -1560,6 +1603,7 @@ function select(urn) {
   const s = state.schools.find((x) => x.urn === urn);
   if (!s) return;
   state.selected = urn;
+  sheet.set('half'); // the school's page below, its map above
   state.salesShown = 60;
   state.activeSale = null;
   renderMarkers();
@@ -2129,7 +2173,10 @@ function focusSale(id, fromList) {
   li?.classList.add('active');
   if (!fromList) li?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const m = saleMarkers.get(id);
-  if (m && fromList) map.panTo(m.getLatLng());
+  if (m && fromList) {
+    sheet.showMap();
+    map.panTo(m.getLatLng());
+  }
   highlightSale(id, fromList);
 }
 
@@ -2690,7 +2737,12 @@ commute = createCommute({
     renderTable();
     onRankStep?.();
   },
-  onPlaces: () => applyFind(),
+  onPlaces: () => {
+    applyFind();
+    declutterPins();
+  },
+  // Pinning a place on the map needs the map.
+  onPicking: (picking) => sheet.set(picking ? 'peek' : 'half'),
 });
 renderLegend();
 renderList();

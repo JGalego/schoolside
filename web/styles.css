@@ -457,6 +457,11 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .place-pin { background: none; border: 0; }
 .place-pin span { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--ink); color: #fff; border: 2.5px solid #f2b84b; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .place-pin svg { width: 16px; height: 16px; fill: currentColor; }
+/* A pin moved aside so as not to hide another keeps a stem back to its place (see declutter.js). */
+.leaflet-marker-icon .stem { position: absolute; z-index: -1; left: 14px; top: 14px; height: 2px; margin-top: -1px; background: #18212d; transform-origin: 0 50%; pointer-events: none; }
+.leaflet-marker-icon .stem::after { content: ""; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #18212d; box-shadow: 0 0 0 1.5px #fff; }
+/* The handle of the sheet the list becomes on a narrow screen. */
+.sheet-handle { display: none; }
 .leaflet-container.picking, .leaflet-container.picking .leaflet-interactive { cursor: crosshair; }
 .borough-label span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #3d4b63; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff; }
 .filter-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 8px; background: #eaf0f8; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
@@ -475,12 +480,18 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 
 /* --- small screens --- */
 @media (max-width: 860px) {
+  /* The page is one screen: the map above, and the list in a sheet whose height sheet.js sets. */
   :root { --sidebar: 100%; }
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: 42vh auto; }
-  .key-body { width: 272px; max-width: calc(100vw - 20px); max-height: calc(42vh - 150px); } /* clear of the zoom buttons */
-  .map-wrap { grid-row: 1; height: 42vh; }
-  .sidebar { grid-row: 2; border-right: 0; overflow: visible; }
-  body { display: block; }
+  body { height: 100dvh; overflow: hidden; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--sheet, 55%); overflow: clip; }
+  .key-body { width: 272px; max-width: calc(100vw - 20px); max-height: max(80px, calc(100dvh - var(--sheet, 50dvh) - 210px)); } /* clear of the zoom buttons */
+  .map-wrap { grid-row: 1; }
+  .map-wrap .leaflet-bottom { bottom: 12px; } /* the sheet's rounded top covers that much */
+  .layout[data-sheet="full"] :is(.key, .leaflet-control-zoom) { display: none; } /* a strip of map has no room for them */
+  .sidebar { grid-row: 2; position: relative; z-index: 1001; margin-top: -12px; border-right: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(16, 24, 40, .16); overscroll-behavior: contain; }
+  .sheet-handle { display: flex; position: sticky; top: 0; z-index: 1500; flex: none; align-items: center; justify-content: center; width: 100%; height: 30px; padding: 0; border: 0; background: var(--bg); cursor: grab; touch-action: none; }
+  .sheet-handle::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: #bfc3ba; }
+  .sidebar .view > .panel:first-child, .sidebar .view > :first-child:not([hidden]) { padding-top: 2px; }
   .tagline { display: none; }
   .topbar { gap: 10px; padding: 10px 12px; }
   .status { max-width: none; min-width: 0; flex: 1; justify-content: flex-end; }

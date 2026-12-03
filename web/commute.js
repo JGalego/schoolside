@@ -20,7 +20,7 @@ export const DEFAULTS = { schoolTime: '08:30', dropMinutes: 5, commutePref: 'fas
  *   saved preferences, the schools on the list, a few helpers, and `onRanking`, called
  *   when the commute times for the list change so the cards can be drawn again.
  */
-export function createCommute({ map, prefs, savePrefs, schools, selected, esc, toast, onRanking, onPlaces = () => {} }) {
+export function createCommute({ map, prefs, savePrefs, schools, selected, esc, toast, onRanking, onPlaces = () => {}, onPicking = () => {} }) {
   const places = new Places();
   const client = new JourneyClient({ relay: TFL_RELAY });
   const layer = L.layerGroup().addTo(map);
@@ -118,6 +118,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     map.getContainer().classList.toggle('picking', Boolean(picking));
     if (picking) toast(`Click the map where your ${picking === 'home' ? 'home' : 'workplace'} is (Esc to cancel)`);
     renderPanel();
+    onPicking(Boolean(picking));
   }
 
   map.on('click', async (e) => {
@@ -126,6 +127,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     picking = null;
     map.getContainer().classList.remove('picking');
     map.closePopup();
+    onPicking(false);
     setPlace(kind, await placeAt(e.latlng.lat, e.latlng.lng));
   });
   document.addEventListener('keydown', (e) => {
@@ -508,6 +510,8 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     home: () => places.get('home'),
     /** The work pin, likewise. */
     work: () => places.get('work'),
+    /** The markers of the home and work pins that are on the map. */
+    placeMarkers: () => Object.values(pins),
     /** Open the panel with the home and work boxes, ready to type in the first one that is empty. */
     askForPlaces() {
       asked = true;

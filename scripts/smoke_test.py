@@ -514,6 +514,30 @@ def phone(walk: Walk) -> None:
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     walk.ok(f"nothing is wider than the screen (overflow {overflow}px)", overflow <= 0)
     walk.ok("the feedback button is reachable", page.is_visible("#feedback-btn"))
+    page.click("[data-action='back']")
+    page.wait_for_selector("#list-view:not([hidden])")
+    sheet = lambda: page.evaluate("({ map: Math.round(document.querySelector('#map').getBoundingClientRect().height), sheet: document.querySelector('.layout').dataset.sheet, scrolls: document.documentElement.scrollHeight - window.innerHeight })")
+    half = sheet()
+    walk.ok(f"the map and the list share one screen (map {half['map']}px)", half["sheet"] == "half" and 200 < half["map"] < 450 and half["scrolls"] <= 0)
+    page.click("#sheet-handle")
+    full = sheet()
+    walk.ok("a tap on the handle gives the list the screen", full["sheet"] == "full" and full["map"] < 110)
+    walk.ok("with no key or zoom buttons crammed into the strip of map left", not page.is_visible(".key") and not page.is_visible(".leaflet-control-zoom"))
+    box = page.locator("#sheet-handle").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2, 780, steps=8)
+    page.wait_for_timeout(150)
+    page.mouse.up()
+    low = sheet()
+    walk.ok("and dragging it down gives the map the screen", low["sheet"] == "peek" and low["map"] > 550)
+    closest = """() => { const at = [...document.querySelectorAll('.school-pin > span, .place-pin > span')].map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      return Math.round(Math.min(...at.flatMap((a, i) => at.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1]))))); }"""
+    for _ in range(3):  # zoom well out, where the pins would pile up
+        page.click(".leaflet-control-zoom-out")
+        page.wait_for_timeout(350)
+    gap = page.evaluate(closest)
+    walk.ok(f"pins that would cover one another are nudged apart (closest {gap}px)", gap >= 22 and page.locator(".leaflet-marker-icon .stem").count() >= 1)
     page.context.close()
 
 
