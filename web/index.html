@@ -1,195 +1,118 @@
 <!doctype html>
-<html lang="en-GB">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script src="front.js"></script>
-  <title>Schoolside · London</title>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <title>Schoolside · The right school, right up your street</title>
+  <meta name="description" content="Shortlist London schools, compare their Ofsted outcomes and exam results, then check your commute and the homes around them.">
   <link rel="canonical" href="https://jgalego.github.io/schoolside/">
-  <meta name="description" content="Shortlist London schools, see their Ofsted outcomes on a map, then look at the homes around them.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Schoolside">
-  <meta property="og:title" content="Schoolside · London schools and the homes around them">
-  <meta property="og:description" content="Shortlist London schools, see their Ofsted outcomes and exam results on a map, then look at your commute and the homes around them.">
+  <meta property="og:title" content="Schoolside · The right school, right up your street">
+  <meta property="og:description" content="Shortlist London schools, compare their Ofsted outcomes and exam results, then check your commute and the homes around them.">
   <meta property="og:url" content="https://jgalego.github.io/schoolside/">
   <meta property="og:image" content="https://jgalego.github.io/schoolside/preview.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#1f3a5f">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    :root { --ink: #18212d; --ink-2: #3f4a59; --muted: #5d6673; --line: #e2e3de; --bg: #f4f4f1; --accent: #1f3a5f; --amber: #f2b84b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    a { color: var(--accent); }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+    .top { background: var(--accent); color: #fff; padding: 22px 0 190px; }
+    .top a { color: #cfdef2; }
+    nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .2); }
+    .links { display: flex; gap: 8px; }
+    .top .chip-link { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 9px; color: #fff; font-size: 13.5px; font-weight: 600; text-decoration: none; }
+    .top .chip-link:hover { background: rgba(255, 255, 255, .1); }
+    .icon { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .icon.solid { fill: currentColor; stroke: none; }
+    .icon.heart { color: #ff8fb1; }
+    .hero { text-align: center; padding-top: 56px; }
+    h1 span { display: block; }
+    h1 { margin: 0 0 14px; font-size: clamp(28px, 7.6vw, 58px); line-height: 1.08; letter-spacing: -.025em; }
+    .lead { margin: 0 auto; max-width: 56ch; font-size: 18px; color: #cfdef2; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 30px 0 14px; }
+    .btn .icon { width: 20px; height: 20px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 24px; border-radius: 10px; font-weight: 650; text-decoration: none; }
+    .top .go { background: var(--amber); color: #1c2430; }
+    .top .other { border: 1px solid rgba(255, 255, 255, .35); color: #fff; }
+    .btn:hover { filter: brightness(1.07); }
+    .terms { margin: 0; font-size: 13.5px; color: #9fc2ee; }
+    .shot { display: block; margin-top: -150px; }
+    .shot img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #fff; box-shadow: 0 24px 60px rgba(16, 24, 40, .22); }
+    .caption { margin: 14px 0 0; text-align: center; font-size: 13.5px; color: var(--muted); }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 40px 0 48px; margin: 0; list-style: none; }
+    .steps li { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+    .badge { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent); color: #9fc2ee; }
+    .badge .icon { width: 24px; height: 24px; }
+    li:nth-child(3) .badge { color: var(--amber); }
+    h2 { margin: 14px 0 6px; font-size: 18px; }
+    .steps p { margin: 0; color: var(--ink-2); font-size: 15px; }
+    footer { border-top: 1px solid var(--line); padding: 20px 0 40px; font-size: 13px; color: var(--muted); }
+    footer p { margin: 0 0 6px; }
+    @media (max-width: 720px) {
+      .steps { grid-template-columns: 1fr; padding: 32px 0; }
+      .chip-link span { display: none; }
+      .top { padding-bottom: 120px; }
+      .shot { margin-top: -96px; }
+      .hero { padding-top: 36px; }
+    }
+  </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f3a5f"/><path d="M21.5 9.2C13 6.6 8.5 12.6 15.5 16c7 3.4 3.5 9.4-5 6.8" fill="none" stroke="#9fc2ee" stroke-width="2.4" stroke-linecap="round"/><circle cx="21.5" cy="9.2" r="3.2" fill="#1f3a5f" stroke="#fff" stroke-width="2"/><circle cx="10.5" cy="22.8" r="3.4" fill="#f2b84b"/></svg>
-      <div>
-        <h1>Schoolside</h1>
-        <p class="tagline">The right school, right up your street.</p>
+  <header class="top">
+    <div class="wrap">
+      <nav>
+        <span class="brand"><img src="favicon.svg" alt="">Schoolside</span>
+        <span class="links">
+          <a class="chip-link" href="https://ko-fi.com/jgalego" target="_blank" rel="noopener" title="Support Schoolside with a donation"><svg class="icon heart" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.5S3 12.4 3 7.7A3.7 3.7 0 0 1 10 6a3.7 3.7 0 0 1 7 1.7c0 4.7-7 8.8-7 8.8Z"/></svg><span>Donate</span></a>
+          <a class="chip-link" href="map/#feedback" title="Send feedback"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.8h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 13.8H9l-4.2 3v-3H4a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 4 3.8Z"/><path d="M6.5 7.3h7M6.5 10.3h4.5"/></svg><span>Feedback</span></a>
+          <a class="chip-link" href="https://github.com/JGalego/schoolside" target="_blank" rel="noopener" title="Source code on GitHub"><svg class="icon solid" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a>
+        </span>
+      </nav>
+      <div class="hero">
+        <h1><span>The right school,</span> <span>right up your street.</span></h1>
+        <p class="lead">For house-hunting around London schools: make a shortlist, compare Ofsted outcomes and exam results, then check your commute and the homes nearby.</p>
+        <div class="actions">
+          <a class="btn go" href="map/"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.6 7.5 4l5 1.8L17 4.2v10.4l-4.5 1.6-5-1.8L3 16Z"/><path d="M7.5 4v10.4M12.5 5.8v10.4"/></svg>Open the map</a>
+          <a class="btn other" href="school/"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg>Browse schools by borough</a>
+        </div>
+        <p class="terms">Free and open source · No account · Your list and notes stay in your browser</p>
       </div>
     </div>
-    <div id="status" class="status" role="status" aria-live="polite"></div>
-    <nav class="top-links" aria-label="Project">
-      <a id="donate-btn" class="btn small donate" data-icon="heart" target="_blank" rel="noopener" title="Support Schoolside with a donation" hidden><span>Donate</span></a>
-      <button type="button" id="feedback-btn" class="btn small" data-icon="feedback" aria-haspopup="dialog" title="Send feedback"><span>Feedback</span></button>
-      <a class="gh-link" href="https://github.com/JGalego/schoolside" target="_blank" rel="noopener" title="Source code on GitHub" aria-label="Schoolside on GitHub"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
-    </nav>
   </header>
 
-  <main class="layout">
-    <aside class="sidebar" id="sidebar">
-      <!-- List view -->
-      <div id="list-view" class="view">
-        <section id="share-banner" class="share-banner" aria-label="Shared list" hidden></section>
-        <section id="news" class="share-banner news" aria-labelledby="news-heading" hidden></section>
-        <section class="panel add-panel">
-          <label class="label" for="search">Add a school</label>
-          <div class="searchbox">
-            <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3a5.5 5.5 0 0 1 4.38 8.83l3.65 3.64-1.06 1.06-3.64-3.65A5.5 5.5 0 1 1 8.5 3Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>
-            <input id="search" type="search" autocomplete="off" spellcheck="false"
-                   placeholder="Name, postcode or URN" role="combobox"
-                   aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" disabled>
-            <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
-          </div>
-          <details id="import" class="import">
-            <summary>Paste a list of schools</summary>
-            <p class="hint">One school per line. Add a borough or postcode to tell apart schools with the same name, e.g. <em>St Mary's CofE Primary, Barnet</em>.</p>
-            <textarea id="import-text" rows="6" placeholder="Hampstead Parochial&#10;Belleville Primary, Wandsworth&#10;Graveney School&#10;JAGS"></textarea>
-            <div class="row">
-              <button id="import-btn" class="btn primary" type="button" data-icon="plus" disabled>Add schools</button>
-              <button id="copy-list" class="btn" type="button" data-icon="copy">Copy my list</button>
-              <span id="import-note" class="muted small"></span>
-            </div>
-            <div id="import-results" class="import-results"></div>
-          </details>
-          <details id="find" class="import find">
-            <summary>Find schools on the map</summary>
-            <p class="hint">Every open school in London becomes a dot on the map. Narrow them down here, then click a dot to see the school and add it to your list.</p>
-            <div id="find-form" class="find-form"></div>
-            <div id="find-count" class="find-count" aria-live="polite"></div>
-            <div id="find-results" class="find-results"></div>
-          </details>
-        </section>
+  <main class="wrap">
+    <a class="shot" href="map/">
+      <picture>
+        <source media="(max-width: 720px)" srcset="welcome-phone.jpg" width="880" height="1107">
+        <img src="welcome.jpg" width="1800" height="1209" alt="The Schoolside app: five schools with their Ofsted outcomes and journey times, beside a map of London showing every school as a dot coloured by outcome, the Tube lines, home and work, the Layers menu, the key and a chart of nearby sold prices">
+      </picture>
+    </a>
+    <p class="caption">An example: five schools, with home at Tooting Bec Lido and work at Battersea Power Station, as looked up on 3 December 2026.</p>
 
-        <section id="commute-panel" class="panel commute-panel" aria-label="Commute"></section>
-
-        <section class="panel list-panel">
-          <div class="list-head">
-            <h2>Your schools <span id="count" class="count"></span></h2>
-            <div class="list-actions">
-              <button type="button" id="table-btn" class="btn small" data-icon="table" aria-haspopup="dialog" title="Your schools side by side: rank them, add notes, print" hidden>Side by side</button>
-              <button type="button" id="report-btn" class="btn small" data-icon="report" aria-haspopup="dialog" title="Print a report, or save it as a PDF" hidden><span>Report</span></button>
-              <button type="button" id="share-btn" class="btn small" data-icon="share" title="Copy a link to this list of schools" hidden>Share</button>
-            </div>
-          </div>
-          <div id="sort-bar" class="filter-bar" hidden></div>
-          <div id="filter-bar" class="filter-bar" hidden></div>
-          <ol id="school-list" class="school-list"></ol>
-          <div id="compare" class="compare" hidden></div>
-          <div id="empty" class="empty" hidden>
-            <p><strong>No schools yet.</strong></p>
-            <p>Search above or paste a list. Each school gets a pin on the map, its Ofsted outcome, the homes around it and your commute past it.</p>
-            <p class="empty-action"><button id="browse-btn" class="btn" type="button" data-icon="map">Not sure yet? Browse the map</button></p>
-          </div>
-        </section>
-      </div>
-
-      <!-- Detail view -->
-      <div id="detail-view" class="view" hidden></div>
-
-      <footer class="sources">
-        <details id="about">
-          <summary>About the data</summary>
-          <p>Schools: DfE <a href="https://get-information-schools.service.gov.uk/" target="_blank" rel="noopener">Get Information about Schools</a><span id="src-gias"></span>.
-             Inspections: Ofsted <a id="src-ofsted-link" href="#" target="_blank" rel="noopener">management information</a><span id="src-ofsted"></span>.
-             Applications and offers: DfE <a href="https://explore-education-statistics.service.gov.uk/find-statistics/primary-and-secondary-school-applications-and-offers" target="_blank" rel="noopener">school applications and offers</a><span id="src-demand"></span>.
-             Exam results: DfE <a href="https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-2-attainment" target="_blank" rel="noopener">key stage 2 attainment</a> and <a href="https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance" target="_blank" rel="noopener">key stage 4 performance</a><span id="src-results"></span>, for mainstream state schools.
-             Sold prices: HM Land Registry Price Paid Data. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS Open Geography Portal. Tube map and journeys: Transport for London. Place search: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> (OpenStreetMap data). Postcodes: <a href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a> (ONS, OS, Royal Mail).</p>
-          <p>Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right 2025. Powered by TfL Open Data; contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</p>
-          <p>Homes for sale and to rent are not copied into this app: the portal buttons open each site's own live search around the school. <span data-service-icons>The small icons beside links to Rightmove, Zoopla, OnTheMarket, GOV.UK, Ofsted and ISI are those services' own, shown only to say where a link goes. </span>Schoolside is not affiliated with or endorsed by any of them, or by Transport for London, any school or any council.</p>
-          <p>Your list, home and workplace are saved in this browser only: there is no account. To find a place, what you type is sent to Photon (or postcodes.io for a postcode or a pin on the map); to plan a journey, the locations of home, school and work are sent to TfL. "Share" copies a link that carries just the school numbers, and anyone who opens it can add those schools to their own list.</p>
-          <p data-relay-note hidden>Anonymous feedback goes through a small Cloudflare service that files it as a public GitHub issue. Cloudflare's Turnstile checks that a person is sending it, and your IP address is used for that check and to limit spam; it is not put in the issue.</p>
-          <p data-tfl-relay-note hidden>Journey requests pass through a small Cloudflare service run for this site, which adds the site's TfL key and sends them on to TfL. It does not store or log the places in them.</p>
-          <p data-counter-note hidden>Visits are counted with <a href="https://www.goatcounter.com" target="_blank" rel="noopener">GoatCounter</a>, which sets no cookies: it is told which page was opened and which site linked to it, never your list, your places or your notes. Browsers that ask not to be tracked are not counted.</p>
-          <p>Every school also has a plain page of its own: <a href="school/">London schools by borough</a>. New here? <a href="welcome.html">See what Schoolside does</a>.</p>
-        </details>
-      </footer>
-    </aside>
-
-    <div class="map-wrap">
-      <div id="map" aria-label="Map of your schools"></div>
-    </div>
+    <ol class="steps">
+      <li><span class="badge"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8M9 6.8v4.4M6.8 9h4.4"/></svg></span><h2>Find schools</h2><p>Search by name or paste a whole list. Or show every school in London and narrow them by phase, Ofsted outcome, faith and distance from home.</p></li>
+      <li><span class="badge"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8.2h14M3 12.1h14M8.3 4v12"/></svg></span><h2>Compare them</h2><p>Ofsted outcomes, exam results and how many families put each school first, side by side. Put them in the order you would apply.</p></li>
+      <li><span class="badge"><svg class="icon solid" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6 2.6 9.1a.8.8 0 0 0 .5 1.4H4V16a1 1 0 0 0 1 1h3.2v-4.4h3.6V17H15a1 1 0 0 0 1-1v-5.5h.9a.8.8 0 0 0 .5-1.4L10 2.6Z"/></svg></span><h2>See where you would live</h2><p>Journey times to work, recent sold prices, borough rents, and one click to homes for sale or to rent around each school.</p></li>
+    </ol>
   </main>
 
-  <!-- What "Print" prints: filled in just before, and the only thing on the paper. -->
-  <div id="print-root" class="print-root"></div>
-
-  <dialog id="table" class="table-dialog" aria-labelledby="table-heading">
-    <div class="td-head">
-      <h2 id="table-heading">Your schools, side by side</h2>
-      <div class="td-actions">
-        <button type="button" id="table-csv" class="btn small" data-icon="download" title="Download the table as a CSV file, for Excel, Numbers or Google Sheets">Spreadsheet</button>
-        <button type="button" id="table-print" class="btn small" data-icon="print">Print</button>
-        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg></button>
-      </div>
+  <footer>
+    <div class="wrap">
+      <p>Open data from the Department for Education, Ofsted, the Office for National Statistics, HM Land Registry and Transport for London. Public sector information is licensed under the Open Government Licence v3.0.</p>
+      <p>Contains HM Land Registry data © Crown copyright and database right. Powered by TfL Open Data; contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019. Map in the picture © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p>
+      <p>Schoolside is not affiliated with or endorsed by any of them.</p>
+      <p data-counter-note hidden>Visits are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which sets no cookies.</p>
     </div>
-    <p class="td-intro">Put them in the order you would name them on the application: drag a row by its handle, or use the arrows. The pins on the map are renumbered to match. Your notes stay in this browser and are not part of a shared link.</p>
-    <div id="table-tools" class="td-tools"></div>
-    <div id="table-body" class="td-scroll"></div>
-    <p id="table-foot" class="td-foot"></p>
-  </dialog>
-
-  <dialog id="report" class="report-dialog" aria-labelledby="report-heading">
-    <form method="dialog" novalidate>
-      <div class="td-head">
-        <h2 id="report-heading">Print a report</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg></button>
-      </div>
-      <p id="rp-intro" class="td-intro"></p>
-      <label class="rp-option"><input type="checkbox" id="rp-sold"> <span><span id="rp-sold-label"></span> <span class="muted" id="rp-sold-hint"></span></span></label>
-      <label class="rp-option" id="rp-places-row"><input type="checkbox" id="rp-places"> <span><span id="rp-places-label"></span> <span class="muted">leave out if you will pass it on</span></span></label>
-      <label class="rp-option" id="rp-notes-row"><input type="checkbox" id="rp-notes"> <span id="rp-notes-label"></span></label>
-      <div id="rp-working" class="rp-working" hidden>
-        <progress id="rp-progress" max="1" value="0"></progress>
-        <span id="rp-status" class="muted small" role="status"></span>
-      </div>
-      <p class="note">It opens your browser's print window: choose a printer, or "Save as PDF".</p>
-      <div class="fb-actions">
-        <button type="button" class="btn" data-close>Cancel</button>
-        <button type="button" id="rp-go" class="btn primary" data-icon="print"><span>Continue to print</span></button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="feedback" class="feedback" aria-labelledby="fb-heading">
-    <form novalidate>
-      <div class="fb-head">
-        <h2 id="fb-heading">Send feedback</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg></button>
-      </div>
-      <p id="fb-intro-anon" class="fb-intro" hidden>No account needed. What you send becomes a <strong>public</strong> issue on GitHub that anyone can read, so leave out names, contact details and your home and work addresses. To get a reply, use your GitHub account.</p>
-      <p id="fb-intro-account" class="fb-intro">This opens a filled-in issue on GitHub. Check it there and press <strong>Create</strong> to send it (you need a free GitHub account). <strong>Issues are public</strong>, so leave out your home and work addresses.</p>
-      <fieldset id="fb-kinds" class="fb-kinds"><legend class="sr-only">What kind of feedback?</legend></fieldset>
-      <div id="fb-fields"></div>
-      <div id="fb-about">
-        <label class="fb-attach"><input type="checkbox" name="attach" checked> Include these details</label>
-        <ul id="fb-context" class="fb-context"></ul>
-      </div>
-      <div id="fb-check"></div>
-      <p id="fb-error" class="error-box" role="alert" hidden></p>
-      <div class="fb-actions">
-        <button type="button" id="fb-github" class="btn" data-icon="github"><span>Continue on GitHub</span></button>
-        <button type="submit" id="fb-send" class="btn primary" data-icon="send" hidden><span>Send anonymously</span></button>
-      </div>
-    </form>
-  </dialog>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js"></script>
+  </footer>
   <script type="module" src="counter.js"></script>
 </body>
 </html>

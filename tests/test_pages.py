@@ -39,8 +39,8 @@ def test_every_school_and_borough_has_a_page_and_the_sitemap_lists_them(payload)
     urls = [node.firstChild.data for node in sitemap.getElementsByTagName("loc")]
     assert urls[0] == SITE
     assert f"{SITE}school/100007/" in urls and f"{SITE}school/borough/wandsworth/" in urls and f"{SITE}school/" in urls
-    assert f"{SITE}welcome.html" in urls
-    assert len(urls) == len(set(urls)) == len([f for f in files if f.endswith(".html")]) + 2  # and the app and its welcome page
+    assert urls[1] == f"{SITE}map/"
+    assert len(urls) == len(set(urls)) == len([f for f in files if f.endswith(".html")]) + 2  # and the front page and the map
 
 
 def test_a_school_page_says_what_the_app_says(payload):
@@ -48,7 +48,7 @@ def test_a_school_page_says_what_the_app_says(payload):
     assert "<title>Graveney School, Wandsworth · Schoolside</title>" in page
     assert f'<link rel="canonical" href="{SITE}school/100007/">' in page
     assert f'<meta property="og:image" content="{SITE}preview.png">' in page
-    assert 'href="../../#school-100007"' in page  # into the app
+    assert 'href="../../map/#school-100007"' in page  # into the app
     assert "GCSEs (key stage 4), 2026, provisional" in page and "61.6" in page and "-0.30" in page
     assert "Year 7, September 2026" in page and "2.2" in page
     assert "£2,651 a month" in page and "Three bedrooms" in page
@@ -109,7 +109,7 @@ def test_the_description_is_a_sentence_or_two(payload):
 
 def test_relative_links_all_lead_somewhere(payload):
     files = pages.page_files(payload, RENTS, SITE)
-    committed = {"", "favicon.svg", "school.css", "counter.js"}
+    committed = {"", "map/index.html", "favicon.svg", "school.css", "counter.js"}
     for path, body in files.items():
         if not path.endswith(".html"):
             continue

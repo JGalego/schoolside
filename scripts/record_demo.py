@@ -82,7 +82,7 @@ def record(url: str, raw_dir: Path) -> tuple[Path, float]:
         ctx.add_init_script(CURSOR_JS)
         page = ctx.new_page()
         started = time.time()
-        page.goto(url.split("#")[0] + "#map")  # past the welcome page that a new browser would get
+        page.goto(url.split("#")[0].rstrip("/").removesuffix("/map") + "/map/")  # the map, past the front page
         page.wait_for_selector("#status.ready", timeout=30000)
         ready_at = time.time() - started
         pause = page.wait_for_timeout

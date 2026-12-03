@@ -23,7 +23,7 @@
 
 A static web app for house-hunting around London schools. There is no server: it is plain files that GitHub Pages (or any static host) can serve.
 
-Someone new to the site's main address sees a short [welcome page](https://jgalego.github.io/schoolside/welcome.html). Anyone who has used the map in that browser, or follows a link to a list or a school, goes straight to the map.
+The site's [front page](https://jgalego.github.io/schoolside/) says what it does; the [map](https://jgalego.github.io/schoolside/map/) is the app. Links made while the map was at the main address (shared lists, schools) still lead to it.
 
 1. **Add schools** by searching, or paste a whole list. Names are matched against the DfE school register, so it copes with partial names, typos and acronyms ("JAGS"). Lines that could mean several schools come back as a short list to choose from. Your list is saved in your browser, and **Share** copies a link that lets anyone add the same schools to their own list.
 2. **See them on a map**: numbered pins coloured by Ofsted outcome (or by phase; the switch is in the map's key). An independent school, which Ofsted usually does not grade, gets a white ring instead of a colour, and sold prices and rents are shaded in a single violet, light to dark, so they are not mistaken for grades. Everything else is optional and starts switched off: the **Layers** menu adds every London school, borough boundaries, borough rents and the Tube map, and the key lists only what is on show.
@@ -91,7 +91,7 @@ Requirements: [`just`](https://github.com/casey/just), [`uv`](https://docs.astra
 just run
 ```
 
-Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first run builds the data, which downloads the DfE school register (~65 MB), Ofsted's latest outcomes (~16 MB), DfE's application figures (~70 MB), DfE's exam results (~340 MB, of which a few hundred kilobytes are kept) and ONS's rents (~19 MB) and takes a couple of minutes. Downloads are cached in `data/` and reused for a week.
+Then open <http://127.0.0.1:8642> (the map is at `/map/`). Set `PORT=...` to use another port. The first run builds the data, which downloads the DfE school register (~65 MB), Ofsted's latest outcomes (~16 MB), DfE's application figures (~70 MB), DfE's exam results (~340 MB, of which a few hundred kilobytes are kept) and ONS's rents (~19 MB) and takes a couple of minutes. Downloads are cached in `data/` and reused for a week.
 
 | Recipe | What it does |
 | --- | --- |
@@ -119,11 +119,11 @@ One-time setup: in the repository's **Settings → Pages**, set **Source** to **
 
 **Counting visits (optional, off by default).** Make a free site at [GoatCounter](https://www.goatcounter.com) and put its address in `COUNTER` in [`web/counter.js`](web/counter.js), such as `https://mycode.goatcounter.com/count`. Each page load then requests a one-pixel image from it, carrying the page's path and the name of the site that linked there: no cookies, nothing stored in the browser, no third-party script, and never the part of an address after `?` or `#`. Local copies, automated browsers and browsers that send Do Not Track or Global Privacy Control are not counted, and the About text says that visits are counted.
 
-To have search engines find the school pages sooner, submit `https://<user>.github.io/<repo>/sitemap.xml` in [Google Search Console](https://search.google.com/search-console) (and Bing Webmaster Tools if you like). A `robots.txt` would not be read from a project site's folder, so there is none. The workflow gives the build the site's own address, so a fork's pages point at the fork; `web/index.html` has the original address in its `canonical` and `og:` tags.
+To have search engines find the school pages sooner, submit `https://<user>.github.io/<repo>/sitemap.xml` in [Google Search Console](https://search.google.com/search-console) (and Bing Webmaster Tools if you like). A `robots.txt` would not be read from a project site's folder, so there is none. The workflow gives the build the site's own address, so a fork's pages point at the fork; `web/index.html` and `web/map/index.html` have the original address in their `canonical` and `og:` tags.
 
 ## Your list lives in your browser
 
-There is no account and nothing is sent to a server. The list, its order, your notes and what each school looked like at your last visit are stored in this browser's `localStorage`, so each browser (and each address, such as `localhost` and your Pages site) has its own. To send it to someone, use **Share**, which copies a link like `https://<user>.github.io/<repo>/#schools=100006,137005`. The link carries only the school numbers, in order, in the part after the `#`, which browsers never send to a server. Your notes are never part of it. Whoever opens it sees a banner naming the schools and chooses whether to add them to their own list (with Undo); nothing changes until they do. A link copied while running locally points at the published site. To move your own list between browsers, you can also use **Copy my list** under "Paste a list of schools" and paste it into the same box elsewhere. If you used the earlier server version, `just export-shortlist` prints that version's saved list in the same format.
+There is no account and nothing is sent to a server. The list, its order, your notes and what each school looked like at your last visit are stored in this browser's `localStorage`, so each browser (and each address, such as `localhost` and your Pages site) has its own. To send it to someone, use **Share**, which copies a link like `https://<user>.github.io/<repo>/map/#schools=100006,137005`. The link carries only the school numbers, in order, in the part after the `#`, which browsers never send to a server. Your notes are never part of it. Whoever opens it sees a banner naming the schools and chooses whether to add them to their own list (with Undo); nothing changes until they do. A link copied while running locally points at the published site. To move your own list between browsers, you can also use **Copy my list** under "Paste a list of schools" and paste it into the same box elsewhere. If you used the earlier server version, `just export-shortlist` prints that version's saved list in the same format.
 
 ## Data sources
 
@@ -167,7 +167,7 @@ Contains public sector information licensed under the Open Government Licence v3
 ## How it is built
 
 - `web/`: the site itself, in vanilla JS ES modules and [Leaflet](https://leafletjs.com/); no bundler.
-  - `app.js`: the interface and map. `index.html`, `styles.css`.
+  - `app.js`: the interface and map. `styles.css`.
   - `data.js`: search, your list, importing and map points, over the built data.
   - `matching.js`: free-text school name matching (normalisation, word coverage, acronyms, borough and postcode hints).
   - `homes.js`: sold prices from postcodes.io and the Land Registry.
@@ -183,8 +183,8 @@ Contains public sector information licensed under the Open Government Licence v3
   - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `counter.js`: the optional visit counter.
-  - `front.js`: sends a first-time visitor to the welcome page, going only by what the browser has stored.
-  - `welcome.html`: the welcome page. Its pictures (`welcome.jpg`, and `welcome-phone.jpg` for phones) are stills of the app taken on 3 December 2026, so retake them when the app's looks change; its Donate link is written into the page, apart from `DONATE_URL` in `app.js`.
+  - `index.html`: the front page; `map/index.html`: the app. Their scripts and styles sit in `web/`. The front page's pictures (`welcome.jpg`, and `welcome-phone.jpg` for phones) are stills of the app taken on 3 December 2026, so retake them when the app's looks change; its Donate link is written into the page, apart from `DONATE_URL` in `app.js`.
+  - `front.js`: sends links that point at the front page, from when the map was there, on to the map; `welcome.html` forwards to the front page.
   - `boroughs.geojson`: borough boundaries and label points.
   - `school.css`: the style of the school and borough pages; `preview.png`: the picture link previews show.
   - `school/` and `sitemap.xml`: those pages and their list, written by the build and not committed.

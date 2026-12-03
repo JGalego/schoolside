@@ -112,7 +112,7 @@ function saveFile(name, text, type) {
 // None of those services has licensed its icon to this site (the Open Government Licence leaves
 // out departments' logos), so this one line takes them all off: set it to false.
 const SERVICE_ICONS = true;
-const logo = (name) => (SERVICE_ICONS ? `<img class="logo" src="logos/${name}.png" alt="" width="16" height="16">` : '');
+const logo = (name) => (SERVICE_ICONS ? `<img class="logo" src="${new URL(`logos/${name}.png`, import.meta.url).href}" alt="" width="16" height="16">` : '');
 
 const prefs = (() => {
   const defaults = {
@@ -2673,7 +2673,7 @@ setupFeedback({
   onSent: (url) => toast('Thank you, your feedback is sent', { label: 'View it', icon: 'github', run: () => window.open(url, '_blank', 'noopener') }),
 });
 if (location.hash === '#feedback') {
-  // A link from another page that asks for the feedback form.
+  // A link from the front page that asks for the feedback form.
   history.replaceState(null, '', location.pathname);
   $('#feedback-btn').click();
 }

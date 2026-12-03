@@ -17,7 +17,7 @@ test('every icon is an SVG that screen readers skip', () => {
 test('every icon a button names exists', () => {
   // A misspelt name would put the word "undefined" on a button.
   const named = [
-    ...[...read('index.html').matchAll(/data-icon="([^"]+)"/g)].map((m) => ['index.html', m[1]]),
+    ...[...read('map/index.html').matchAll(/data-icon="([^"]+)"/g)].map((m) => ['map/index.html', m[1]]),
     ...scripts.flatMap((file) => [...read(file).matchAll(/\bICONS\.(\w+)|\bicon: '(\w+)'/g)].map((m) => [file, m[1] || m[2]])),
   ];
   assert.ok(named.length > 20);
@@ -25,14 +25,14 @@ test('every icon a button names exists', () => {
 });
 
 test('no icon is left unused', () => {
-  const source = read('index.html') + scripts.filter((name) => name !== 'icons.js').map(read).join('');
+  const source = read('map/index.html') + scripts.filter((name) => name !== 'icons.js').map(read).join('');
   const byKind = ['home', 'work']; // commute.js looks these up by the kind of place
   const used = (name) => new RegExp(`data-icon="${name}"|\\bICONS\\.${name}\\b|\\bicon: '${name}'`).test(source);
   for (const name of Object.keys(ICONS)) assert.ok(byKind.includes(name) || used(name), `unused icon: ${name}`);
 });
 
 test('a button whose words change keeps them in a span, so its icon survives', () => {
-  const html = read('index.html');
+  const html = read('map/index.html');
   for (const id of ['fb-github', 'fb-send']) {
     assert.match(html, new RegExp(`id="${id}"[^>]*data-icon="\\w+"[^>]*><span>`), id);
   }

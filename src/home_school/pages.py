@@ -32,7 +32,7 @@ MANIFEST = "content.json"
 SITEMAP = "sitemap.xml"
 PREVIEW_IMAGE = "preview.png"
 BOROUGHS = "boroughs.geojson"  # committed, beside the app
-WELCOME_PAGE = "welcome.html"  # the front page for first-time visitors, written by hand
+MAP_PAGE = "map/"  # the app itself; the site's front page is written by hand
 NEARBY = 5
 # Shown only if web/counter.js has been given a counter's address, which it then reveals.
 COUNTER_NOTE = 'Visits are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which sets no cookies.'
@@ -488,7 +488,7 @@ def school_page(s: dict, *, meta: dict, rents: dict, nearby: list, site: str, lo
 <h1>{_text(s['name'])}</h1>
 <p class="address">{_icon("marker")}{_text(_address(s))}</p>
 <ul class="chips">{chips}</ul>
-<p class="actions"><a class="cta" href="{root}#school-{s["urn"]}">{_icon("map")}See it on the map, with your commute and the homes nearby</a>{website}</p>
+<p class="actions"><a class="cta" href="{root}{MAP_PAGE}#school-{s["urn"]}">{_icon("map")}See it on the map, with your commute and the homes nearby</a>{website}</p>
 </div>
 {figure}"""
     isi = (s.get("ofsted") or {}).get("inspectorate") == "ISI"
@@ -565,7 +565,7 @@ def index_page(boroughs: dict[str, list[dict]], *, meta: dict, site: str, london
 <h1>London schools by borough</h1>
 <p class="lead">{_text(summary)}</p>
 <ul class="chips"><li>{total:,} schools</li><li>{len(boroughs)} boroughs</li></ul>
-<p class="actions"><a class="cta" href="../#map">{_icon("map")}Open the map</a></p>
+<p class="actions"><a class="cta" href="../{MAP_PAGE}">{_icon("map")}Open the map</a></p>
 </div>
 {drawing}"""
     head = _head(title="London schools by borough · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/", site=site, root="../")
@@ -595,7 +595,7 @@ def page_files(payload: dict, rents: dict, site: str, boroughs_map: dict | None 
             files[f"{PAGES_DIR}/maps/{council_slug(name)}.svg"] = london.locator(name)  # one drawing, shared by the borough's pages
     for s in schools:
         files[f"{PAGES_DIR}/{s['urn']}/index.html"] = school_page(s, meta=meta, rents=rents, nearby=nearby.get(s["urn"], []), site=site, london=london)
-    urls = [site, site + WELCOME_PAGE] + [site + path.removesuffix("index.html") for path in sorted(files) if path.endswith(".html")]
+    urls = [site, site + MAP_PAGE] + [site + path.removesuffix("index.html") for path in sorted(files) if path.endswith(".html")]
     files[SITEMAP] = sitemap(urls)
 
     digest = hashlib.sha256()

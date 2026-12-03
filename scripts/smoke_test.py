@@ -154,14 +154,14 @@ class Walk:
     def open(self, *, width: int = 1280, height: int = 800, places: bool = False, path: str = "", storage: dict | None = None) -> Page:
         context = self.browser.new_context(viewport={"width": width, "height": height})
         # What an earlier visit left in the browser; set only once, so that a reload keeps what the page wrote.
-        for key, value in {"schoolside-welcomed": 1, **({"schoolside-places": PLACES} if places else {}), **(storage or {})}.items():
+        for key, value in {**({"schoolside-places": PLACES} if places else {}), **(storage or {})}.items():
             context.add_init_script(f"localStorage.getItem({json.dumps(key)}) || localStorage.setItem({json.dumps(key)}, {json.dumps(json.dumps(value))});")
         context.route("**/*", outside_world)
         page = context.new_page()
         page.set_default_timeout(15_000)
         page.on("pageerror", lambda e: self.errors.append(f"page error: {e}"))
         page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and self.errors.append(f"console: {m.text}"))
-        page.goto(self.base + path)
+        page.goto(self.base + "map/" + path)
         page.wait_for_selector("#search:not([disabled])")
         return page
 
@@ -180,7 +180,7 @@ class Walk:
 
 
 def front_page(walk: Walk) -> None:
-    print("A first-time visitor")
+    print("The front page")
 
     def visit(path: str = "", width: int = 1280) -> Page:
         context = walk.browser.new_context(viewport={"width": width, "height": 800})
@@ -192,28 +192,31 @@ def front_page(walk: Walk) -> None:
         return page
 
     page = visit()
-    page.wait_for_url("**/welcome.html")
     page.wait_for_load_state("networkidle")
-    walk.ok("the main address shows the welcome page", page.locator(".steps li").count() == 3)
+    walk.ok("the main address is the front page", page.locator(".steps li").count() == 3)
     walk.ok("its picture loads", page.evaluate("document.querySelector('.shot img').naturalWidth > 0"))
     page.click(".actions .go")
     page.wait_for_selector("#search:not([disabled])")
-    walk.ok("and its button opens the map, at a clean address", page.url == walk.base and page.is_visible("#empty"))
-    page.reload()
-    page.wait_for_selector("#search:not([disabled])")
-    walk.ok("the next visit goes straight to the map", page.url == walk.base)
+    walk.ok("and its button opens the map, at map/", page.url == walk.base + "map/" and page.is_visible("#empty"))
+    page.click("a.brand")
+    page.wait_for_selector(".steps")
+    walk.ok("the app's name leads back", page.url == walk.base)
     page.context.close()
 
     page = visit("#schools=137005")
     page.wait_for_selector("#share-banner:not([hidden])")
-    walk.ok("a shared link goes straight to the map", "welcome" not in page.url)
+    walk.ok("a shared link from before the move still opens the map", page.url.startswith(walk.base + "map/"))
+    page.context.close()
+
+    page = visit("welcome.html")
+    page.wait_for_url(walk.base)
+    walk.ok("the old welcome page leads to the front page")
     page.context.close()
 
     page = visit(width=390)
-    page.wait_for_url("**/welcome.html")
     page.wait_for_load_state("networkidle")
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    walk.ok(f"the welcome page fits a phone (overflow {overflow}px)", overflow <= 0)
+    walk.ok(f"the front page fits a phone (overflow {overflow}px)", overflow <= 0)
     page.click("a[title='Send feedback']")
     page.wait_for_selector("#search:not([disabled])")
     walk.ok("its feedback button opens the form", page.evaluate("document.querySelector('#feedback').open"))
