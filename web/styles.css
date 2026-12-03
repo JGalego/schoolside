@@ -246,6 +246,9 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .find-name.linkish { color: var(--ink); }
 .note .linkish { font-weight: 600; }
 .empty-action { margin-top: 12px !important; }
+.empty-action + .empty-action { margin-top: 8px !important; }
+.example-bar { flex-wrap: wrap; }
+.example-bar .row { display: flex; gap: 6px; }
 .ir { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
 .ir-line { display: flex; gap: 8px; align-items: baseline; }
 .ir-tag { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; flex: none; }

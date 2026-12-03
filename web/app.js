@@ -15,7 +15,7 @@ import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { createSheet } from './sheet.js';
-import { Notes, Seen } from './store.js';
+import { EXAMPLE_SCHOOLS, ExampleMark, Notes, Seen } from './store.js';
 import { PREFERENCES, dropIndex, tableCsv, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
@@ -445,8 +445,11 @@ map.on('zoomend', declutterPins);
 function fitAll() {
   const pts = state.schools.filter((s) => s.lat != null).map((s) => [s.lat, s.lng]);
   if (!pts.length) return;
-  if (pts.length === 1) map.setView(pts[0], 14);
-  else map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 14 });
+  if (pts.length === 1) return void map.setView(pts[0], 14);
+  // An open key covers the right of the map, so keep the pins clear of it.
+  const key = legendEl?.querySelector('.key-body')?.offsetWidth || 0;
+  const right = key ? Math.max(50, Math.min(key + 40, map.getSize().x / 2)) : 50;
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, 50], paddingBottomRight: [right, 50], maxZoom: 14 });
 }
 
 /** A five-colour scale with its four break points, e.g. sold prices or borough rents. */
@@ -1110,6 +1113,7 @@ function renderList() {
   const list = $('#school-list');
   $('#count').textContent = state.schools.length ? `(${state.schools.length})` : '';
   $('#empty').hidden = state.schools.length > 0;
+  renderExampleBar();
   $('#share-btn').hidden = state.schools.length === 0;
   $('#table-btn').hidden = state.schools.length < 2; // one school has nothing beside it
   $('#report-btn').hidden = state.schools.length === 0;
@@ -1153,6 +1157,56 @@ function renderList() {
   }
   renderCompare(shown);
 }
+
+// ---------------------------------------------------------------------------
+// An example list, so a first visit has something to look at. It only ever fills an empty list.
+
+const example = new ExampleMark();
+const exampleLeft = () => example.urns().filter((urn) => state.schools.some((s) => s.urn === urn));
+
+async function showExample() {
+  if (state.schools.length) return void toast('You have a list already. The example only fills an empty one.');
+  const { added } = db.addMany(EXAMPLE_SCHOOLS);
+  if (!added.length) return void toast('The example schools are no longer in the register.');
+  example.set(added);
+  if (state.selected) showList();
+  await loadSchools();
+  fitAll();
+}
+
+function renderExampleBar() {
+  const bar = $('#example-bar');
+  const left = exampleLeft();
+  if (state.ready && !left.length && example.urns().length) example.set([]); // cleared one by one
+  bar.hidden = !left.length;
+  bar.innerHTML = left.length
+    ? `<span><strong>An example list</strong>, to look around with.</span>
+      <span class="row"><button class="btn small" type="button" data-example="clear">${ICONS.cross}Clear it</button>
+      <button class="btn small" type="button" data-example="keep">${ICONS.check}Keep</button></span>`
+    : '';
+}
+
+$('#example-btn').addEventListener('click', showExample);
+
+$('#example-bar').addEventListener('click', async (e) => {
+  const act = e.target.closest('button')?.dataset.example;
+  if (!act) return;
+  const mark = example.urns();
+  const left = exampleLeft();
+  example.set([]);
+  if (act === 'keep') return void renderList();
+  left.forEach((urn) => db.remove(urn)); // whatever you added yourself stays
+  await loadSchools();
+  toast('Cleared the example', {
+    label: 'Undo',
+    icon: 'undo',
+    run: async () => {
+      db.addMany(left);
+      example.set(mark);
+      await loadSchools();
+    },
+  });
+});
 
 // A link to DfE's side-by-side comparison of the secondary schools on show. With more than the
 // service takes, tick boxes say which ones go in.
@@ -1488,6 +1542,10 @@ $('#share-btn').addEventListener('click', shareList);
 let pendingShare = null; // { schools, fresh, unknown } for a shared link that has not been dealt with
 
 function checkSharedLink() {
+  if (location.hash === '#example') { // the front page's "Try an example list"
+    history.replaceState(null, '', location.pathname + location.search);
+    return void showExample();
+  }
   // `#school-{urn}` is a school's own address, as its page (web/school/) and this view use it.
   const one = Number((location.hash.match(/^#school-(\d+)$/) || [])[1]);
   if (one && db.has(one)) return void (state.selected !== one && select(one));

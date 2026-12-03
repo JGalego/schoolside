@@ -21,7 +21,7 @@
   <sub>Search, add schools in bulk, see the Ofsted levels, drill into a school, look at homes nearby, share the list.</sub>
 </p>
 
-Schoolside is a static web app for house-hunting around London schools. [Open the map](https://schoolside.co.uk/map/) or [browse schools by borough](https://schoolside.co.uk/school/).
+Schoolside is a static web app for house-hunting around London schools. [Open the map](https://schoolside.co.uk/map/), [try it with an example list](https://schoolside.co.uk/map/#example) or [browse schools by borough](https://schoolside.co.uk/school/).
 
 - **Find schools.** Search the DfE register by name or acronym, paste a list or import DfE profile links. Filter the map by phase, Ofsted outcome, funding, faith, sex or distance from home. Optional layers show borough boundaries, rents and the Tube network.
 - **Compare schools.** See Ofsted inspection history, admissions rules, first preferences and offers, and exam results against the London median and previous years. Link out to GOV.UK application pages or compare up to six eligible secondary schools on the DfE site.

@@ -261,6 +261,51 @@ def front_page(walk: Walk) -> None:
     page.context.close()
 
 
+def example(walk: Walk) -> None:
+    print("The example list")
+    context = walk.browser.new_context(viewport={"width": 1280, "height": 800})
+    context.route("**/*", outside_world)
+    page = context.new_page()
+    page.set_default_timeout(15_000)
+    page.on("pageerror", lambda e: walk.errors.append(f"page error: {e}"))
+    page.goto(walk.base)
+    page.click(".actions .try")
+    page.wait_for_function("document.querySelectorAll('.card').length === 5")
+    walk.ok("the front page's button opens the map with an example list", page.locator(".school-pin").count() == 5 and page.url == walk.base + "map/")
+    walk.ok("which says that it is one", page.is_visible("#example-bar") and "example" in page.inner_text("#example-bar").lower())
+    page.wait_for_timeout(600)
+    hidden = page.evaluate("""[...document.querySelectorAll('.school-pin span')].filter((pin) => { const r = pin.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.school-pin') == null; }).length""")
+    walk.ok(f"with every pin in view, none under the key ({hidden} hidden)", hidden == 0)
+    walk.readable(page, "the example list")
+    page.click("[data-example='clear']")
+    page.wait_for_selector("#empty:not([hidden])")
+    walk.ok("one click clears it", page.locator(".card").count() == 0 and page.is_hidden("#example-bar"))
+    page.click("#example-btn")
+    page.wait_for_function("document.querySelectorAll('.card').length === 5")
+    walk.ok("the empty list offers it too")
+    page.fill("#search", "100054")
+    page.click(".suggestion >> nth=0")
+    page.wait_for_function("document.querySelectorAll('.card').length === 6")
+    page.click("[data-example='clear']")
+    page.wait_for_function("document.querySelectorAll('.card').length === 1")
+    walk.ok("clearing the example leaves your own schools", "Camden" in page.inner_text(".card"))
+    page.goto(walk.base + "map/#example")
+    page.wait_for_selector(".card")
+    page.wait_for_timeout(300)
+    walk.ok("and the example never adds to a list of your own", page.locator(".card").count() == 1 and page.is_hidden("#example-bar"))
+    context.close()
+
+    page = walk.open(width=390, height=780)
+    page.click("#example-btn")
+    page.wait_for_function("document.querySelectorAll('.card').length === 5")
+    page.click("[data-example='keep']")
+    page.reload()
+    page.wait_for_selector(".card")
+    walk.ok("kept, it becomes an ordinary list", page.locator(".card").count() == 5 and page.is_hidden("#example-bar"))
+    page.context.close()
+
+
 def first_visit(walk: Walk) -> None:
     print("A first visit")
     page = walk.open()
@@ -597,7 +642,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (front_page, first_visit, discover, commute, side_by_side, report, news, school_pages, shared_link, phone):
+        for part in (front_page, example, first_visit, discover, commute, side_by_side, report, news, school_pages, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

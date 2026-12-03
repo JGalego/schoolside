@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { MAX_NOTE, Notes, Shortlist } from '../../web/store.js';
+import { EXAMPLE_SCHOOLS, ExampleMark, MAX_NOTE, Notes, Shortlist } from '../../web/store.js';
 import { memoryStorage } from './fixtures.mjs';
 
 test('add, list in order, remove', () => {
@@ -77,4 +77,19 @@ test('damaged notes are ignored rather than breaking the page', () => {
   const mixed = new Notes(memoryStorage({ 'schoolside-notes': '{"5":"fine","x":"no","6":7}' }));
   assert.deepEqual(mixed.items, { 5: 'fine' });
   assert.equal(new Notes(null).get(1), '', 'no storage at all');
+});
+
+test('the example list is a handful of different schools', () => {
+  assert.ok(EXAMPLE_SCHOOLS.length >= 4);
+  assert.equal(new Set(EXAMPLE_SCHOOLS).size, EXAMPLE_SCHOOLS.length);
+});
+
+test('which schools came from the example is remembered, and can be forgotten', () => {
+  const storage = memoryStorage();
+  new ExampleMark(storage).set([137005, 137563]);
+  assert.deepEqual(new ExampleMark(storage).urns(), [137005, 137563]);
+  new ExampleMark(storage).set([]);
+  assert.deepEqual(new ExampleMark(storage).urns(), []);
+  assert.deepEqual(new ExampleMark(memoryStorage({ 'schoolside-example': 'nonsense' })).urns(), []);
+  assert.deepEqual(new ExampleMark(null).urns(), []);
 });

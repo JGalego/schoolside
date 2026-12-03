@@ -161,3 +161,35 @@ export class Seen {
     }
   }
 }
+
+const EXAMPLE_KEY = 'schoolside-example';
+/** The schools "Try an example list" puts on an empty list: neighbours in south London, of several kinds. */
+export const EXAMPLE_SCHOOLS = [137005, 137563, 137093, 100625, 100530];
+
+/** Which schools on the list came from the example, until they are cleared or kept. */
+export class ExampleMark {
+  constructor(storage = defaultStorage()) {
+    this.storage = storage;
+    this.items = [];
+    try {
+      const parsed = JSON.parse(storage?.getItem(EXAMPLE_KEY) || '[]');
+      if (Array.isArray(parsed)) this.items = parsed.filter(Number.isInteger);
+    } catch {
+      /* damaged: forget it */
+    }
+  }
+
+  urns() {
+    return [...this.items];
+  }
+
+  /** Remember these as the example's; none at all forgets it. */
+  set(urns) {
+    this.items = [...urns];
+    try {
+      this.storage?.setItem(EXAMPLE_KEY, JSON.stringify(this.items));
+    } catch {
+      /* storage full or blocked: keep going in memory */
+    }
+  }
+}
