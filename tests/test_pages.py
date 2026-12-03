@@ -64,7 +64,7 @@ def test_the_description_is_a_sentence_or_two(payload):
 
 def test_relative_links_all_lead_somewhere(payload):
     files = pages.page_files(payload, RENTS, SITE)
-    committed = {"", "favicon.svg", "school.css"}
+    committed = {"", "favicon.svg", "school.css", "counter.js"}
     for path, body in files.items():
         if not path.endswith(".html"):
             continue
@@ -86,7 +86,8 @@ def test_text_from_the_data_is_escaped_and_odd_addresses_are_dropped(schools):
     schools[0]["name"] = 'A <script>alert("x")</script> & School'
     schools[0]["website"] = "javascript:alert(1)"
     page = pages.page_files(payload_for(schools), RENTS, SITE)[f"school/{schools[0]['urn']}/index.html"]
-    assert "<script" not in page and "&lt;script&gt;" in page
+    assert "<script>" not in page and "&lt;script&gt;" in page
+    assert page.count("<script") == 1  # only the site's own counter
     assert "javascript:" not in page
 
 

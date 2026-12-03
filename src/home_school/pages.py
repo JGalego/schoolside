@@ -31,6 +31,8 @@ MANIFEST = "content.json"
 SITEMAP = "sitemap.xml"
 PREVIEW_IMAGE = "preview.png"
 NEARBY = 5
+# Shown only if web/counter.js has been given a counter's address, which it then reveals.
+COUNTER_NOTE = 'Visits are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which sets no cookies.'
 INTAKES = {"R": "Reception", "7": "Year 7"}
 KM_PER_DEGREE = 111.32
 
@@ -135,12 +137,14 @@ def _head(*, title: str, summary: str, url: str, site: str, root: str) -> str:
 """
 
 
-def _foot(meta: dict) -> str:
+def _foot(meta: dict, root: str) -> str:
     return f"""</main>
 <footer>
 <p>School details: DfE Get Information about Schools (register of {_text(_day(meta.get('gias_date')) or meta.get('gias_date'))}). Inspections: Ofsted, as at {_text(meta.get('ofsted_as_at'))}. Exam results and applications: DfE. Rents: ONS Price Index of Private Rents.</p>
 <p>Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a>. Schoolside is not run by or for any school, council or government body: check anything that matters with the school or the council.</p>
+<p data-counter-note hidden>{COUNTER_NOTE}</p>
 </footer>
+<script type="module" src="{root}counter.js"></script>
 </body>
 </html>
 """
@@ -304,7 +308,7 @@ def school_page(s: dict, *, meta: dict, rents: dict, nearby: list, site: str) ->
         _section("Nearby schools of the same phase", (f'<ul class="schools">{neighbours}</ul>' if neighbours else "") + borough),
     ]
     title = f"{s['name']}{f', {s['la']}' if s.get('la') else ''} · Schoolside"
-    return _head(title=title, summary=description(s), url=f"{site}{PAGES_DIR}/{s['urn']}/", site=site, root=root) + "\n".join(b for b in body if b) + "\n" + _foot(meta)
+    return _head(title=title, summary=description(s), url=f"{site}{PAGES_DIR}/{s['urn']}/", site=site, root=root) + "\n".join(b for b in body if b) + "\n" + _foot(meta, root)
 
 
 def borough_page(name: str, schools: list[dict], *, meta: dict, site: str) -> str:
@@ -317,14 +321,14 @@ def borough_page(name: str, schools: list[dict], *, meta: dict, site: str) -> st
             groups.append(_section(phase or "Other", f'<ul class="schools">{items}</ul>'))
     summary = f"All {len(schools)} schools in {name}, with their Ofsted outcomes, exam results, how sought-after they are and the rents around them."
     head = _head(title=f"Schools in {name} · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/borough/{slug}/", site=site, root="../../../")
-    return f"{head}<h1>Schools in {_text(name)}</h1>\n<p>{_text(summary)}</p>\n{''.join(groups)}{_foot(meta)}"
+    return f"{head}<h1>Schools in {_text(name)}</h1>\n<p>{_text(summary)}</p>\n{''.join(groups)}{_foot(meta, '../../../')}"
 
 
 def index_page(boroughs: dict[str, list[dict]], *, meta: dict, site: str) -> str:
     items = "".join(f'<li><a href="borough/{council_slug(name)}/">{_text(name)}</a> <span>{len(members)} schools</span></li>' for name, members in sorted(boroughs.items()))
     summary = "Every school in London, borough by borough: Ofsted outcomes, exam results, how sought-after each is and the rents around it."
     head = _head(title="London schools by borough · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/", site=site, root="../")
-    return f'{head}<h1>London schools by borough</h1>\n<p>{_text(summary)}</p>\n<ul class="schools">{items}</ul>\n{_foot(meta)}'
+    return f'{head}<h1>London schools by borough</h1>\n<p>{_text(summary)}</p>\n<ul class="schools">{items}</ul>\n{_foot(meta, '../')}'
 
 
 def sitemap(urls: list[str]) -> str:

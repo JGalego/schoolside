@@ -115,6 +115,8 @@ It only **deploys when that would change something**. Pushes that touch only Mar
 
 One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. The site is then at `https://<user>.github.io/<repo>/`. Every link in the page is relative, so it works under that sub-path.
 
+**Counting visits (optional, off by default).** Make a free site at [GoatCounter](https://www.goatcounter.com) and put its address in `COUNTER` in [`web/counter.js`](web/counter.js), such as `https://mycode.goatcounter.com/count`. Each page load then requests a one-pixel image from it, carrying the page's path and the name of the site that linked there: no cookies, nothing stored in the browser, no third-party script, and never the part of an address after `?` or `#`. Local copies, automated browsers and browsers that send Do Not Track or Global Privacy Control are not counted, and the About text says that visits are counted.
+
 To have search engines find the school pages sooner, submit `https://<user>.github.io/<repo>/sitemap.xml` in [Google Search Console](https://search.google.com/search-console) (and Bing Webmaster Tools if you like). A `robots.txt` would not be read from a project site's folder, so there is none. The workflow gives the build the site's own address, so a fork's pages point at the fork; `web/index.html` has the original address in its `canonical` and `og:` tags.
 
 ## Your list lives in your browser
@@ -177,6 +179,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `discover.js`: the filters for finding schools on the map.
   - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
+  - `counter.js`: the optional visit counter.
   - `boroughs.geojson`: borough boundaries and label points.
   - `school.css`: the style of the school and borough pages; `preview.png`: the picture link previews show.
   - `school/` and `sitemap.xml`: those pages and their list, written by the build and not committed.
