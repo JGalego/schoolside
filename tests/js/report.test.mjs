@@ -110,6 +110,12 @@ test('a small map can have bigger dots and show more of London', () => {
   assert.match(small, />Wandsworth<\/text>/);
 });
 
+test('an independent school is drawn as a ring with a dark number', () => {
+  const svg = overviewSvg({ boroughs: null, schools: [GRAVENEY, { ...CAMDEN, colour: '#ffffff', hollow: true }] });
+  assert.equal((svg.match(/class="ov-dot hollow"/g) || []).length, 1);
+  assert.equal((svg.match(/class="ov-num hollow"/g) || []).length, 1);
+});
+
 test('a school with no location is left off, and with none there is no map', () => {
   const lost = { number: 2, name: 'Nowhere School', lat: null, lng: null, colour: '#999' };
   const svg = overviewSvg({ boroughs: BOROUGHS, schools: [GRAVENEY, lost] });

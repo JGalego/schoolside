@@ -190,6 +190,15 @@ def first_visit(walk: Walk) -> None:
     walk.add_list(page, 3)
     walk.ok("pasting a list adds the rest", page.locator(".card").count() == 3 and page.locator(".school-pin").count() == 3)
     walk.ok("cards say how sought-after each school is", page.locator(".card .chip.outline").count() == 3)
+    page.fill("#search", "100530")  # an independent school, which Ofsted does not grade
+    page.click(".suggestion >> nth=0")
+    page.wait_for_function("document.querySelectorAll('.card').length === 4")
+    rings = page.locator(".school-pin span.hollow").count()
+    if page.get_attribute(".key-head", "aria-expanded") != "true":
+        page.click(".key-head")
+    walk.ok("an independent school's pin is a ring, and the key says so", rings == 1 and page.locator("#map .swatch.hollow").count() == 1)
+    page.click(".card >> nth=3 >> button[data-action='remove']")
+    page.wait_for_function("document.querySelectorAll('.card').length === 3")
 
     page.click(".map-layers summary")
     page.check("#toggle-boroughs")

@@ -24,6 +24,9 @@ const LEVELS = {
   1: { colour: '#d1433a', label: 'Urgent improvement / Inadequate' },
   0: { colour: '#98a1ab', label: 'No Ofsted grade on file' },
 };
+// Most independent schools are not inspected by Ofsted at all, which is not the same as a state
+// school waiting for a grade, so theirs are hollow pins rather than grey ones.
+const INDEPENDENT = { colour: '#ffffff', ring: '#475467', label: 'Independent, no Ofsted grade' };
 const PHASES = {
   'Nursery': '#e07a2f',
   'Primary': '#2f6fdf',
@@ -33,7 +36,9 @@ const PHASES = {
   'Special / AP': '#6f7d91',
   'Other': '#98a1ab',
 };
-const PRICE_COLOURS = ['#fcd581', '#f6a15a', '#e2654f', '#b63d6e', '#6b2b78'];
+// Sold prices and rents are amounts, so one hue from light to dark. It keeps clear of the Ofsted
+// colours (checked as an ordinal ramp against the map's background).
+const PRICE_COLOURS = ['#bf8fd3', '#a266bd', '#8445a2', '#652a83', '#43175c'];
 const TYPE_LABELS = { D: 'Detached', S: 'Semi-detached', T: 'Terraced', F: 'Flat / maisonette', O: 'Other' };
 const RADII = [['0.25', '¼ mile'], ['0.5', '½ mile'], ['1', '1 mile']];
 const PERIODS = [['12', '12 months'], ['24', '2 years'], ['36', '3 years']];
@@ -369,17 +374,21 @@ map.attributionControl.getContainer().addEventListener('click', (e) => {
   about.querySelector('summary').focus({ preventScroll: true });
 });
 
+const levelOf = (s) => (s.ofsted ? s.ofsted.level : s.ofsted_level) || 0;
+/** Whether a school's pin is the hollow one (see INDEPENDENT). */
+const isHollow = (s) => prefs.colourBy === 'ofsted' && !levelOf(s) && s.type_group === 'Independent schools';
+const hollowClass = (s) => (isHollow(s) ? ' hollow' : '');
+
 function colourFor(s) {
   if (prefs.colourBy === 'phase') return PHASES[s.phase_group] || PHASES.Other;
-  const level = s.ofsted ? s.ofsted.level : s.ofsted_level;
-  return LEVELS[level || 0].colour;
+  return isHollow(s) ? INDEPENDENT.colour : LEVELS[levelOf(s)].colour;
 }
 
 function pinIcon(s, index) {
   const cls = `school-pin${s.urn === state.selected ? ' selected' : ''}`;
   return L.divIcon({
     className: cls,
-    html: `<span style="--pin:${colourFor(s)}">${index + 1}</span>`,
+    html: `<span class="pin${hollowClass(s)}" style="--pin:${colourFor(s)}">${index + 1}</span>`,
     iconSize: [28, 28],
     iconAnchor: [14, 14],
   });
@@ -429,14 +438,14 @@ function renderLegend() {
     const ofsted = prefs.colourBy === 'ofsted';
     const used = new Set([...state.schools.map((s) => s.phase_group), ...(prefs.showAll ? Object.keys(PHASES) : [])]);
     const rows = ofsted
-      ? [5, 4, 3, 2, 1, 0].map((l) => [LEVELS[l].colour, LEVELS[l].label])
+      ? [...[5, 4, 3, 2, 1, 0].map((l) => [LEVELS[l].colour, LEVELS[l].label]), [INDEPENDENT.colour, INDEPENDENT.label, ' hollow']]
       : Object.entries(PHASES).filter(([p]) => used.has(p)).map(([p, c]) => [c, p]);
     const seg = [['ofsted', 'Ofsted'], ['phase', 'Phase']]
       .map(([k, t]) => `<button type="button" class="seg-btn" data-colour="${k}" aria-pressed="${prefs.colourBy === k}">${t}</button>`)
       .join('');
     parts.push(`<section>
       <div class="key-title"><h5 ${ofsted ? 'title="Report cards have no overall grade, so their pins show the weakest area"' : ''}>Schools by</h5><div class="seg" role="group" aria-label="Colour schools by">${seg}</div></div>
-      ${rows.map(([c, t]) => `<div class="li"><span class="swatch" style="background:${c}"></span>${t}</div>`).join('')}
+      ${rows.map(([c, t, cls = '']) => `<div class="li"><span class="swatch${cls}" style="background:${c}"></span>${t}</div>`).join('')}
       ${filtered() ? `<div class="key-note">Filtered: ${num(state.allShown.length)} of ${num(state.allSchools.length)} schools shown</div>` : ''}</section>`);
   }
   const breaks = state.priceBreaks;
@@ -462,7 +471,10 @@ function setColourBy(colour) {
   renderLegend();
   const s = selectedSchool();
   const pin = $('#detail-view .pin-num');
-  if (s && pin) pin.style.setProperty('--pin', colourFor(s));
+  if (s && pin) {
+    pin.style.setProperty('--pin', colourFor(s));
+    pin.classList.toggle('hollow', isHollow(s));
+  }
   legendEl.querySelector(`[data-colour="${colour}"]`)?.focus(); // the key was redrawn under the pointer
 }
 
@@ -503,10 +515,10 @@ function paintAllSchools() {
     const m = L.circleMarker([p.lat, p.lng], {
       renderer: canvas,
       radius: 4.5,
-      weight: 1,
-      color: '#ffffff',
+      weight: isHollow(p) ? 1.6 : 1,
+      color: isHollow(p) ? INDEPENDENT.ring : '#ffffff',
       fillColor: colourFor(p),
-      fillOpacity: 0.75,
+      fillOpacity: isHollow(p) ? 0.95 : 0.75,
     });
     m.bindTooltip(esc(p.name), { direction: 'top', offset: [0, -4] });
     m.bindPopup(() => allSchoolPopup(p));
@@ -593,7 +605,7 @@ function renderFind() {
   }
   const onList = new Set(state.schools.map((s) => s.urn));
   const rows = nearest(state.allShown, home).map(({ point: p, miles }) => `<li data-urn="${p.urn}">
-      <span class="swatch" style="background:${colourFor(p)}"></span>
+      <span class="swatch${hollowClass(p)}" style="background:${colourFor(p)}"></span>
       <button type="button" class="linkish find-name" title="Show on the map">${esc(p.name)}</button>
       ${onList.has(p.urn) ? '<span class="chip">On your list</span>' : `<button class="icon-btn outlined" type="button" data-add title="Add to my list" aria-label="Add ${esc(p.name)} to my list">${ICONS.plus}</button>`}
       <span class="muted small">${esc(p.phase_group)} · ${esc(milesText(miles))}</span>
@@ -1092,7 +1104,7 @@ function renderList() {
       const concern = s.ofsted?.concern ? `<span class="chip warn">${esc(s.ofsted.concern)}</span>` : '';
       const demand = demandChips(s).map((c) => `<span class="chip outline" title="${esc(c.title)}">${esc(c.text)}</span>`).join('');
       return `<li class="card" data-urn="${s.urn}" tabindex="0">
-        <span class="pin-num" style="--pin:${colourFor(s)}">${i + 1}</span>
+        <span class="pin-num${hollowClass(s)}" style="--pin:${colourFor(s)}">${i + 1}</span>
         <div>
           <div class="card-name">${esc(s.name)}</div>
           <div class="card-meta">${meta}</div>
@@ -1644,7 +1656,7 @@ function renderDetail(s) {
         <button class="btn small" type="button" data-action="print" aria-haspopup="dialog" title="Print this school on one sheet, or save it as a PDF">${ICONS.print}Print</button>
       </div>
       <div class="detail-title">
-        <span class="pin-num" style="--pin:${colourFor(s)}">${index + 1}</span>
+        <span class="pin-num${hollowClass(s)}" style="--pin:${colourFor(s)}">${index + 1}</span>
         <div>
           <h2>${esc(s.name)}</h2>
           <div class="address">${esc(address(s))}</div>
@@ -2162,7 +2174,7 @@ function sideTable({ controls = true, places = true } = {}) {
     const school = byUrn.get(r.urn);
     const failed = salesFailed.get(salesKey(r.urn));
     const cell = (label, html, cls = '') => `<td data-label="${label}"${cls ? ` class="${cls}"` : ''}><div>${html}</div></td>`;
-    const pin = `<span class="pin-num" style="--pin:${colourFor(school)}">${r.rank}</span>`;
+    const pin = `<span class="pin-num${hollowClass(school)}" style="--pin:${colourFor(school)}">${r.rank}</span>`;
     const cells = [
       controls
         ? `<td class="c-rank"><div class="rank">
@@ -2469,7 +2481,7 @@ function sheetHtml(s, { places, notes: withNotes }, ranked) {
   const squares = reportPlaces(places);
   const map = overviewSvg({
     boroughs: state.boroughs,
-    schools: [{ number: i + 1, name: s.name, lat: s.lat, lng: s.lng, colour: colourFor(s) }],
+    schools: [{ number: i + 1, name: s.name, lat: s.lat, lng: s.lng, colour: colourFor(s), hollow: isHollow(s) }],
     places: squares,
     aspect: 2.2,
     dot: 0.03, // it is printed half a page wide,
@@ -2496,14 +2508,17 @@ function reportHtml({ places, notes: withNotes }) {
   const squares = reportPlaces(places);
   const map = overviewSvg({
     boroughs: state.boroughs,
-    schools: schools.map((x, i) => ({ number: i + 1, name: x.name, lat: x.lat, lng: x.lng, colour: colourFor(x) })),
+    schools: schools.map((x, i) => ({ number: i + 1, name: x.name, lat: x.lat, lng: x.lng, colour: colourFor(x), hollow: isHollow(x) })),
     places: squares,
     aspect: schools.length > 4 ? 2.4 : 1.7, // a long table needs the room more than the map does
   });
   // The key lists only the colours that are on the map.
   const byOfsted = prefs.colourBy === 'ofsted';
   const key = byOfsted
-    ? [5, 4, 3, 2, 1, 0].filter((l) => schools.some((x) => (x.ofsted?.level || 0) === l)).map((l) => [LEVELS[l].colour, LEVELS[l].label])
+    ? [
+        ...[5, 4, 3, 2, 1, 0].filter((l) => schools.some((x) => levelOf(x) === l && !isHollow(x))).map((l) => [LEVELS[l].colour, LEVELS[l].label]),
+        ...(schools.some(isHollow) ? [[INDEPENDENT.colour, INDEPENDENT.label, 'hollow']] : []),
+      ]
     : Object.entries(PHASES).filter(([phase]) => schools.some((x) => x.phase_group === phase)).map(([phase, colour]) => [colour, phase]);
   const table = sideTable({ controls: false, places });
 
@@ -2513,7 +2528,7 @@ function reportHtml({ places, notes: withNotes }) {
       <h1>${schools.length === 1 ? esc(schools[0].name) : `${schools.length} schools, side by side`}</h1>
       <p class="rp-sub">${schools.length > 1 ? 'In your order of preference · ' : ''}${esc(reportDate())}</p>
       ${map ? `<figure class="rp-map">${map}
-        <figcaption>${key.map(([colour, label]) => `<span><i style="background:${colour}"></i>${esc(label)}</span>`).join('')}${squares.map((x) => `<span><b>${x.letter}</b>${x.name}</span>`).join('')}</figcaption></figure>` : ''}
+        <figcaption>${key.map(([colour, label, cls = '']) => `<span><i class="${cls}" style="background:${colour}"></i>${esc(label)}</span>`).join('')}${squares.map((x) => `<span><b>${x.letter}</b>${x.name}</span>`).join('')}</figcaption></figure>` : ''}
       ${schools.length > 1 ? table.html : ''}
     </header>
     ${schools.map((x, i) => reportSchool(x, i, { places, withNotes })).join('')}
@@ -2576,7 +2591,7 @@ function reportSchool(s, i, { places, withNotes, ranked: own, where = '' }) {
   const online = [['Website', s.website], [isi ? 'ISI reports' : 'Ofsted reports', s.ofsted?.report_url], ['DfE', s.links.profile || s.links.gias]]
     .filter(([, url]) => url)
     .map(([label, url]) => `<span>${label}: <a href="${esc(url)}">${esc(String(url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></span>`);
-  const head = `<div class="detail-title"><span class="pin-num" style="--pin:${colourFor(s)}">${i + 1}</span><div><h2>${esc(s.name)}</h2><div class="address">${esc(address(s))}</div></div></div>
+  const head = `<div class="detail-title"><span class="pin-num${hollowClass(s)}" style="--pin:${colourFor(s)}">${i + 1}</span><div><h2>${esc(s.name)}</h2><div class="address">${esc(address(s))}</div></div></div>
     ${factLines(s)}`;
   const links = online.length ? `<p class="rp-links">${online.join('')}</p>` : '';
 

@@ -68,7 +68,8 @@ export function placeLabel(box, taken, view) {
 
 /**
  * The map itself.
- *   schools  [{ number, name, lat, lng, colour }]  (those with no location are left off)
+ *   schools  [{ number, name, lat, lng, colour, hollow }]  those with no location are left off;
+ *            a hollow one is drawn as a ring with a dark number
  *   places   [{ letter: 'H', name, lat, lng }]     home and work, if they are to be shown
  *   aspect   width over height
  *   dot      a dot's radius as a share of the width: more for a map printed small
@@ -107,7 +108,7 @@ export function overviewSvg({ boroughs, schools, places = [], aspect = 1.7, dot 
   }
   const dots = located.map((s) => {
     const [x, y] = project(s.lat, s.lng);
-    return `<g><title>${esc(`${s.number}. ${s.name}`)}</title><circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}" fill="${esc(s.colour)}" class="ov-dot" stroke-width="${fixed(r * 0.22)}"/><text x="${fixed(x)}" y="${fixed(y)}" class="ov-num" font-size="${fixed(r * 1.25)}">${esc(s.number)}</text></g>`;
+    return `<g><title>${esc(`${s.number}. ${s.name}`)}</title><circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}" fill="${esc(s.colour)}" class="ov-dot${s.hollow ? ' hollow' : ''}" stroke-width="${fixed(r * 0.22)}"/><text x="${fixed(x)}" y="${fixed(y)}" class="ov-num${s.hollow ? ' hollow' : ''}" font-size="${fixed(r * 1.25)}">${esc(s.number)}</text></g>`;
   });
   const squares = places.map((p) => {
     const [x, y] = project(p.lat, p.lng);
