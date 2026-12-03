@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 from xml.dom import minidom
 
 import pytest
@@ -56,6 +57,49 @@ def test_a_school_page_says_what_the_app_says(payload):
     assert 'href="../100006/"' not in page  # a primary is not
 
 
+def test_a_school_page_leads_with_the_main_figures(payload):
+    page = pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
+    glance = page[page.index('<ul class="glance">'):page.index('<div class="two">')]
+    assert "Attainment 8, 2026" in glance and "London&#x27;s middle school: 50.5" in glance
+    assert "First choices per place" in glance and ">2.2<" in glance
+    assert "Average rent" in glance and "£2,651" in glance  # no two-bedroom figure here, so the borough's average
+    assert 'style="width:68.4%"' in page  # 61.6 drawn against 90
+
+
+def test_years_are_charted_only_when_there_is_more_than_one(payload):
+    graveney = next(s for s in payload["schools"] if s["urn"] == 100007)
+    assert "year by year" not in pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
+    graveney["demand"][0]["history"] = [[2025, 500, 280]]
+    page = pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
+    assert "First choices per place, year by year" in page and "<em>2025</em>" in page and ">1.8<" in page
+
+
+OUTLINES = json.loads((Path(__file__).resolve().parent.parent / "web" / "boroughs.geojson").read_text(encoding="utf-8"))
+
+
+def test_with_borough_outlines_the_pages_show_where_a_school_is(payload):
+    next(s for s in payload["schools"] if s["urn"] == 100007).update(lat=51.4233, lng=-0.1512)  # Tooting
+    files = pages.page_files(payload, RENTS, SITE, OUTLINES)
+    drawing = files["school/maps/wandsworth.svg"]
+    minidom.parseString(drawing)
+    assert drawing.count("<path") == 33 and len(drawing) < 60_000
+    page = files["school/100007/index.html"]
+    assert 'src="../maps/wandsworth.svg"' in page
+    left, top = map(float, re.search(r'<i style="left:([\d.]+)%;top:([\d.]+)%">', page).groups())
+    assert 20 < left < 60 and 50 < top < 95  # south-west of the middle
+    linked = {s["la"] for s in payload["schools"] if s.get("la")}
+    assert files["school/index.html"].count("<title>") == 1 + len(linked)  # the page's own, and each borough that has schools
+    assert 'href="borough/wandsworth/"' in files["school/index.html"]
+    urls = [node.firstChild.data for node in minidom.parseString(files["sitemap.xml"]).getElementsByTagName("loc")]
+    assert not [u for u in urls if u.endswith(".svg")]
+
+
+def test_without_outlines_there_are_no_maps(payload):
+    files = pages.page_files(payload, RENTS, SITE)
+    assert not [f for f in files if f.endswith(".svg")]
+    assert "locator" not in files["school/100007/index.html"]
+
+
 def test_the_description_is_a_sentence_or_two(payload):
     graveney = next(s for s in payload["schools"] if s["urn"] == 100007)
     assert pages.description(graveney) == (
@@ -71,6 +115,9 @@ def test_relative_links_all_lead_somewhere(payload):
             continue
         folder = path.split("/")[:-1]
         for target in re.findall(r'(?:href|src)="(?!https?:)([^"]*)"', body):
+            if target.startswith("#"):
+                assert f'id="{target[1:]}"' in body, f"{path} jumps to {target}"
+                continue
             parts = list(folder)
             for part in target.split("#")[0].split("/"):
                 if part == "..":
