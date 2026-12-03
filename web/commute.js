@@ -527,6 +527,17 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     },
     /** A school's ranked commute: `{ trip }`, `{ trip: null, error }`, or nothing before it is ranked. */
     ranked: (urn) => ranking?.rows.find((r) => r.urn === urn) || null,
+    /** One school's commute, worked out now unless the list is ranked: `{ trip }` or `{ trip: null, error }`. */
+    async tripFor(school) {
+      const row = ranking?.rows.find((r) => r.urn === school.urn);
+      if (row) return row;
+      if (!places.complete() || school.lat == null) return null;
+      try {
+        return { trip: await quickTrip(client, places.get('home'), school, places.get('work'), settings()) };
+      } catch (e) {
+        return { trip: null, error: e.message };
+      }
+    },
     /** How far ranking the whole list has got: null, or `{ status, done, total, wait }`. */
     rankProgress: () => ranking && { status: ranking.status, done: ranking.done, total: ranking.total, wait: ranking.wait },
     /** Work out a commute for every school on the list. */

@@ -71,15 +71,17 @@ export function placeLabel(box, taken, view) {
  *   schools  [{ number, name, lat, lng, colour }]  (those with no location are left off)
  *   places   [{ letter: 'H', name, lat, lng }]     home and work, if they are to be shown
  *   aspect   width over height
+ *   dot      a dot's radius as a share of the width: more for a map printed small
+ *   minKm    the least distance to show across the map
  */
-export function overviewSvg({ boroughs, schools, places = [], aspect = 1.7 }) {
+export function overviewSvg({ boroughs, schools, places = [], aspect = 1.7, dot = 0.016, minKm = 7 }) {
   const located = schools.filter((s) => s.lat != null && s.lng != null);
   const pins = [...located, ...places];
   if (!pins.length) return '';
   const origin = { lat: pins.reduce((sum, p) => sum + p.lat, 0) / pins.length, lng: pins.reduce((sum, p) => sum + p.lng, 0) / pins.length };
   const project = projector(origin);
-  const view = frame(pins.map((p) => project(p.lat, p.lng)), { aspect });
-  const r = view.width * 0.016; // a dot's radius: the same on paper however far the map is zoomed
+  const view = frame(pins.map((p) => project(p.lat, p.lng)), { aspect, minKm });
+  const r = view.width * dot; // a dot's radius: the same on paper however far the map is zoomed
   const kmBar = Math.max(1, Math.round(view.width / UNITS_PER_KM / 6)); // a scale bar about a sixth of the width
   const bar = { x: view.x + r * 1.5, y: view.y + view.height - r * 1.5, w: kmBar * UNITS_PER_KM };
 

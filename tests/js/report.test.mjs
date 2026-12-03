@@ -97,6 +97,19 @@ test('home and work are drawn only when given', () => {
   assert.match(svg, />W<\/text>/);
 });
 
+test('a small map can have bigger dots and show more of London', () => {
+  const view = (svg) => svg.match(/viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
+  const radius = (svg) => Number(svg.match(/<circle[^>]* r="([\d.]+)"/)[1]);
+  const usual = overviewSvg({ boroughs: BOROUGHS, schools: [GRAVENEY] });
+  const small = overviewSvg({ boroughs: BOROUGHS, schools: [GRAVENEY], aspect: 2.2, dot: 0.03, minKm: 14 });
+  assert.equal(view(usual)[2], 70); // 7 km across
+  assert.equal(view(small)[2], 140);
+  near(view(small)[2] / view(small)[3], 2.2, 0.01);
+  near(radius(usual) / view(usual)[2], 0.016, 0.001);
+  near(radius(small) / view(small)[2], 0.03, 0.001);
+  assert.match(small, />Wandsworth<\/text>/);
+});
+
 test('a school with no location is left off, and with none there is no map', () => {
   const lost = { number: 2, name: 'Nowhere School', lat: null, lng: null, colour: '#999' };
   const svg = overviewSvg({ boroughs: BOROUGHS, schools: [GRAVENEY, lost] });

@@ -351,6 +351,18 @@ def report(walk: Walk) -> None:
     made = page.evaluate("window.printed")
     walk.ok("ticked, it shows both pins and every commute", made["places"] == 2 and made["text"].count("by way of the school") == 3)
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    # One school on a sheet of its own; the choice about home and work carries over.
+    page.evaluate("window.printed = null")
+    page.click(".card >> nth=0")
+    page.click("#detail-view [data-action='print']")
+    page.wait_for_selector("#report[open]")
+    walk.ok("a school's page offers a printout of its own", "one sheet" in page.inner_text("#rp-intro"))
+    page.click("#rp-go")
+    page.wait_for_function("window.printed")
+    made = page.evaluate("window.printed")
+    sheet = (made["schools"], made["dots"], made["places"], made["text"].count("by way of the school"))
+    walk.ok("the sheet has that school alone, its map and its commute", sheet == (1, 1, 2, 1) and "side by side" not in made["text"])
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
     page.context.close()
 
 
