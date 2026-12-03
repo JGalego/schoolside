@@ -1,8 +1,8 @@
 """Draw web/preview.png, the 1200 × 630 picture that link previews show.
 
 It is the name, with the app's mark standing in for its S, over London's boroughs
-(web/boroughs.geojson, ONS) in quiet colours, with a home pin and school pins and dots in the
-Ofsted colours.
+(web/boroughs.geojson, ONS) in quiet colours, with home and work pins and school pins and
+dots in the Ofsted colours.
 
 Usage: just preview
 """
@@ -32,7 +32,7 @@ DOTS = 96
 MIX = [OUTSTANDING] * 5 + [GOOD] * 8 + [EXPECTED] * 4 + [ATTENTION] * 2 + [UNGRADED] * 2
 # Quiet fills that stay apart from each other and from the pins.
 FILLS = ["#2b5278", "#2d6470", "#4a4f80", "#5d4a72", "#35626b", "#3d5a8c"]
-HOME = (51.452, -0.235)
+HOME, WORK = (51.452, -0.235), (51.512, -0.087)
 SEED = 7  # the same picture every time
 
 
@@ -61,6 +61,15 @@ def fills(features: list) -> list[str]:
     return chosen
 
 
+def place_pin(x: float, y: float, icon: str) -> str:
+    """Home or work, as the app draws them: a dark square with an amber edge and the app's icon."""
+    drawing = re.search(rf"^  {icon}: '<svg viewBox=\"0 0 20 20\"[^>]*>(.*?)</svg>',", (WEB / "icons.js").read_text(encoding="utf-8"), re.M).group(1)
+    return (
+        f'<rect x="{x - 19:.1f}" y="{y - 19:.1f}" width="38" height="38" rx="9" fill="#1c2430" stroke="#f2b84b" stroke-width="4"/>'
+        f'<svg x="{x - 12:.1f}" y="{y - 12:.1f}" width="24" height="24" viewBox="0 0 20 20" fill="#fff">{drawing}</svg>'
+    )
+
+
 def outlines() -> str:
     features = json.loads((WEB / "boroughs.geojson").read_text(encoding="utf-8"))["features"]
     east = math.cos(math.radians(51.5))
@@ -77,11 +86,12 @@ def outlines() -> str:
     ]
 
     chance = random.Random(SEED)
-    taken = [place(lat, lng) for lat, lng, _, _ in NUMBERED] + [place(*HOME)]
+    taken = [place(lat, lng) for lat, lng, _, _ in NUMBERED] + [place(*HOME), place(*WORK)]
+    big = len(taken)  # the first of these need more room around them than a dot does
     dots = []
     while len(dots) < DOTS:
         x, y = chance.uniform(MAP_LEFT, MAP_RIGHT), chance.uniform(top, bottom)
-        if any(math.hypot(x - tx, y - ty) < (30 if k < len(NUMBERED) + 1 else 18) for k, (tx, ty) in enumerate(taken)):
+        if any(math.hypot(x - tx, y - ty) < (30 if k < big else 18) for k, (tx, ty) in enumerate(taken)):
             continue
         if not any(inside(x, y, ring) for rings in shapes for ring in rings):
             continue
@@ -93,12 +103,8 @@ def outlines() -> str:
         f'<text x="{x:.1f}" y="{y + 6.3:.1f}" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">{number}</text>'
         for (x, y), colour, number in ((place(lat, lng), colour, number) for lat, lng, colour, number in NUMBERED)
     )
-    hx, hy = place(*HOME)
-    home = (
-        f'<rect x="{hx - 19:.1f}" y="{hy - 19:.1f}" width="38" height="38" rx="9" fill="#1c2430" stroke="#f2b84b" stroke-width="4"/>'
-        f'<path d="M{hx - 10:.1f} {hy:.1f}L{hx:.1f} {hy - 10:.1f}L{hx + 10:.1f} {hy:.1f}h-3.5v9h-4.5v-6h-4v6h-4.5v-9z" fill="#fff"/>'
-    )
-    return f'<g stroke="#8fb4e4" stroke-width="1.4" stroke-linejoin="round">{"".join(paths)}</g>{"".join(dots)}{pins}{home}'
+    places = place_pin(*place(*HOME), "home") + place_pin(*place(*WORK), "work")
+    return f'<g stroke="#8fb4e4" stroke-width="1.4" stroke-linejoin="round">{"".join(paths)}</g>{"".join(dots)}{pins}{places}'
 
 
 def letter_s() -> str:
