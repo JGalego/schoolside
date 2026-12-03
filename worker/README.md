@@ -42,9 +42,9 @@ Only requests from the site's origin; a Turnstile check; 2 a minute per visitor 
 
 To switch anonymous feedback off, empty `RELAY` and push, or run `npx wrangler@4 delete`.
 
-## Journeys with a TfL key (optional, off by default)
+## Journeys with a TfL key
 
-Without a key TfL allows about 50 journey requests a minute from each visitor, so ranking a long list pauses. The same Worker can add a key that the static page cannot hold ([`tfl.mjs`](tfl.mjs)): it passes on only journey-planner requests between two points in Great Britain, only from the site, at most 200 a minute per visitor and 450 in all, and logs nothing about the places.
+Without a key TfL allows about 50 journey requests a minute from each visitor, so ranking a long list pauses. The same Worker can add a key that the static page cannot hold ([`tfl.mjs`](tfl.mjs)): it passes on only journey-planner requests between two points in Great Britain, only from the site, at most 200 a minute per visitor and 450 in all, and logs nothing about the places (`observability` is off in [`wrangler.jsonc`](wrangler.jsonc), so Cloudflare keeps no request logs either).
 
 1. **Key**: register at the [TfL API portal](https://api-portal.tfl.gov.uk/), subscribe to the "500 requests" product and copy a key from your profile.
 2. **Deploy** and store the key:
@@ -55,7 +55,7 @@ Without a key TfL allows about 50 journey requests a minute from each visitor, s
    npx wrangler@4 secret put TFL_APP_KEY     # paste the key when asked
    ```
 
-3. **Switch it on**: put the Worker's address in `TFL_RELAY` in [`../web/journey.js`](../web/journey.js), commit and push. The About text then says that journeys pass through it.
+3. **Switch it on**: put your Worker's address in `TFL_RELAY` in [`../web/journey.js`](../web/journey.js) (it holds this site's), commit and push. The About text then says that journeys pass through it.
 
-If the Worker fails or refuses, the page asks TfL directly, as it does now. To switch it off, empty `TFL_RELAY` and push.
+If the Worker fails or refuses, the page asks TfL directly, without a key. To switch it off, empty `TFL_RELAY` and push.
 

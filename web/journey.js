@@ -1,4 +1,4 @@
-// Planning home -> school -> work with TfL's journey planner, straight from the browser.
+// Planning home -> school -> work with TfL's journey planner, asked from the browser.
 //
 // The trip is two journeys: to the school, arriving by the time it starts, then on to work,
 // leaving once the child has been dropped off. For each, the planner is asked several ways
@@ -8,9 +8,9 @@ import { UpstreamError } from './homes.js';
 
 export const TFL_API = 'https://api.tfl.gov.uk';
 // The address of the Worker that adds the site's TfL key to journey requests (see
-// worker/README.md), such as 'https://schoolside-feedback.<you>.workers.dev'. Empty, or if it
-// fails, journeys are asked of TfL directly.
-export const TFL_RELAY = '';
+// worker/README.md). If it is empty, or the Worker fails or refuses (as it does for any other
+// site, and for a copy served on your own machine), journeys are asked of TfL directly.
+export const TFL_RELAY = 'https://schoolside-feedback.jgalego.workers.dev';
 // The two statements TfL's licence asks for, to go wherever its data is passed on, as in print.
 export const TFL_CREDIT = 'Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.';
 const RAIL = ['tube', 'dlr', 'overground', 'elizabeth-line', 'tram'];

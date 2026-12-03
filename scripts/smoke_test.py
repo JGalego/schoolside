@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import functools
 import json
+import re
 import sys
 import threading
 from datetime import date, datetime, timedelta
@@ -24,6 +25,7 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import Page, Route, sync_playwright
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+TFL_RELAY = re.search(r"TFL_RELAY = '([^']*)'", (WEB / "journey.js").read_text(encoding="utf-8"))[1]
 # Public landmarks standing in for someone's home and workplace.
 PLACES = {
     "home": {"name": "Tooting Bec Lido", "detail": "Tooting Bec Road, London", "lat": 51.4313, "lng": -0.1397},
@@ -164,7 +166,7 @@ def outside_world(route: Route) -> None:
         route.continue_()
     elif host.endswith("tile.openstreetmap.org"):
         route.fulfill(status=200, content_type="image/png", body=BLANK_PNG)
-    elif host == "api.tfl.gov.uk":
+    elif host == "api.tfl.gov.uk" or (TFL_RELAY and request.url.startswith(f"{TFL_RELAY}/tfl/")):
         route.fulfill(status=200, json=tfl_journeys(request.url), headers={"Access-Control-Allow-Origin": "*"})
     elif host == "api.postcodes.io" and request.method == "POST":
         route.fulfill(status=200, json=nearby_postcodes(request.post_data or "{}"), headers={"Access-Control-Allow-Origin": "*"})
@@ -456,6 +458,8 @@ def discover(walk: Walk) -> None:
 def commute(walk: Walk) -> None:
     print("The commute")
     page = walk.open(places=True)
+    asked: list[str] = []
+    page.on("request", lambda r: "/Journey/JourneyResults/" in r.url and asked.append(r.url))
     walk.add_list(page, 3)
     if not page.evaluate("document.querySelector('#commute-panel details').open"):
         page.click("#commute-panel details > summary")
@@ -466,6 +470,9 @@ def commute(walk: Walk) -> None:
     page.click("#commute [data-act='plan']")
     page.wait_for_selector("#commute .option")
     walk.ok("a school's page offers route options", page.locator("#commute .option").count() >= 2)
+    if TFL_RELAY:
+        walk.ok("journeys are asked through the relay", bool(asked) and all(url.startswith(f"{TFL_RELAY}/tfl/") for url in asked))
+        walk.ok("and the About text says so", page.eval_on_selector("[data-tfl-relay-note]", "el => !el.hidden"))
     page.context.close()
 
 

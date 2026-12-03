@@ -4,6 +4,9 @@
   "main": "relay.mjs",
   "compatibility_date": "2026-05-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Cloudflare keeps no logs of this Worker: a log of a request would hold its address, and a
+  // journey's address holds where someone lives and works. `wrangler tail` still shows errors live.
+  "observability": { "enabled": false },
   "vars": {
     "ALLOWED_ORIGIN": "https://schoolside.co.uk",
     "REPO": "JGalego/schoolside",

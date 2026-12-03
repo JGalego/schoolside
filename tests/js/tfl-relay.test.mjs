@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import relay from '../../worker/relay.mjs';
@@ -100,6 +101,11 @@ test('the Worker sends /tfl/ requests here and everything else to the feedback r
   const get = (path) => relay.fetch(new Request(`${RELAY}${path}`, { headers: { Origin: ORIGIN } }), env);
   assert.equal((await get('/tfl/anything')).status, 503); // the journey service, which has no key
   assert.equal((await get('/')).status, 405); // the feedback relay, which only takes POST
+});
+
+test('Cloudflare is told to keep no logs of the Worker, whose request addresses hold places', () => {
+  const config = readFileSync(new URL('../../worker/wrangler.jsonc', import.meta.url), 'utf-8');
+  assert.deepEqual(JSON.parse(config.replace(/^\s*\/\/.*$/gm, '')).observability, { enabled: false });
 });
 
 // --- the page's side -------------------------------------------------------------------
