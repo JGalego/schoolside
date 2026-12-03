@@ -38,8 +38,8 @@ const MAX_PRICES = [400000, 500000, 600000, 700000, 800000, 900000, 1000000, 125
 // Monthly rents; these are all steps the portals' own price dropdowns offer.
 const MAX_RENTS = [1000, 1500, 2000, 2500, 3000, 4000, 5000, 7000, 10000];
 const METRES_PER_MILE = 1609.344;
-// Where the Donate button goes. It stays hidden until this is filled in.
-const DONATE_URL = '';
+// Where the Donate button goes. Emptied, the button is hidden.
+const DONATE_URL = 'https://ko-fi.com/jgalego';
 
 // ---------------------------------------------------------------------------
 // Helpers
