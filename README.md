@@ -12,6 +12,7 @@
   <img alt="Build: Python 3.11+" src="https://img.shields.io/badge/build-Python%203.11%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="Front end: vanilla JS and Leaflet" src="https://img.shields.io/badge/front%20end-vanilla%20JS%20%2B%20Leaflet-1f3a5f?logo=leaflet&amp;logoColor=white">
   <img alt="Data: Open Government Licence v3.0" src="https://img.shields.io/badge/data-Open%20Government%20Licence%20v3.0-1f3a5f">
+  <a href="https://ko-fi.com/jgalego"><img alt="Support on Ko-fi" src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&amp;logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -35,6 +36,7 @@ A static web app for house-hunting around London schools. There is no server: it
 11. **Side by side**: one table of your whole list with each school's Ofsted outcome, exam results, first choices per place, distance from home, commute, the median price of homes sold nearby and the borough's average rent. Drag the rows (or use the arrows) into the order you would name them on the application; the list and the map's pins follow, and a line marks the six that one application takes. There is a private notes box for every school, also on the school's own page, and **Print** puts the table on paper (landscape) or into a PDF. *Spreadsheet* downloads the same table as a CSV file for Excel, Numbers or Google Sheets, with the figures as plain numbers and a few more columns (ages, faith, pupil numbers, each exam measure, places offered).
 12. **Exam results**: for mainstream state schools, the share of pupils meeting the expected standard at the end of primary (with the higher standard and the reading and maths scores), or Attainment 8 and the share with grade 5 or above in English and maths at GCSE (with the latest Progress 8). Each sits beside London's middle school and the two years before, in a *Results* section of the school's page and a column of the side-by-side table.
 13. **A report to print or save as a PDF**: *Report* (above your list) puts everything about your schools into one document: a map with a numbered dot for each school, the side-by-side table, a page for each school (inspection grades, exam results, admissions and how sought-after it was, homes sold nearby and the borough's rents, your notes) and a last page with the sources and what to keep in mind when reading them. It looks up the sold prices it does not have yet and shows how far it has got. Your home, your work and the commutes are left out unless you tick the box, so the report is safe to pass on. The map is drawn from the borough outlines, with no map tiles, so it prints crisply. *Print* on a school's own page makes the same thing for that school alone, on one sheet to take to an open day.
+14. **New since your last visit**: when the data behind a school on your list has changed since you last opened the app (a new inspection, this year's exam results, new application figures, a new name), a note at the top says what is new and what it was before. *Got it* puts it away until the next change.
 
 **Feedback** (top right) takes a fault, wrong information, an idea, a question or some love, with questions to suit each, and files it as an issue in this repository. Visitors use their own GitHub account, or send it anonymously once the small [relay](worker/README.md) is deployed. The GitHub icon beside it leads to the code.
 
@@ -112,7 +114,7 @@ One-time setup: in the repository's **Settings → Pages**, set **Source** to **
 
 ## Your list lives in your browser
 
-There is no account and nothing is sent to a server. The list, its order and your notes are stored in this browser's `localStorage`, so each browser (and each address, such as `localhost` and your Pages site) has its own. To send it to someone, use **Share**, which copies a link like `https://<user>.github.io/<repo>/#schools=100006,137005`. The link carries only the school numbers, in order, in the part after the `#`, which browsers never send to a server. Your notes are never part of it. Whoever opens it sees a banner naming the schools and chooses whether to add them to their own list (with Undo); nothing changes until they do. A link copied while running locally points at the published site. To move your own list between browsers, you can also use **Copy my list** under "Paste a list of schools" and paste it into the same box elsewhere. If you used the earlier server version, `just export-shortlist` prints that version's saved list in the same format.
+There is no account and nothing is sent to a server. The list, its order, your notes and what each school looked like at your last visit are stored in this browser's `localStorage`, so each browser (and each address, such as `localhost` and your Pages site) has its own. To send it to someone, use **Share**, which copies a link like `https://<user>.github.io/<repo>/#schools=100006,137005`. The link carries only the school numbers, in order, in the part after the `#`, which browsers never send to a server. Your notes are never part of it. Whoever opens it sees a banner naming the schools and chooses whether to add them to their own list (with Undo); nothing changes until they do. A link copied while running locally points at the published site. To move your own list between browsers, you can also use **Copy my list** under "Paste a list of schools" and paste it into the same box elsewhere. If you used the earlier server version, `just export-shortlist` prints that version's saved list in the same format.
 
 ## Data sources
 
@@ -159,12 +161,13 @@ Contains public sector information licensed under the Open Government Licence v3
   - `data.js`: search, your list, importing and map points, over the built data.
   - `matching.js`: free-text school name matching (normalisation, word coverage, acronyms, borough and postcode hints).
   - `homes.js`: sold prices from postcodes.io and the Land Registry.
-  - `store.js`: your list, its order and your notes in `localStorage`.
+  - `store.js`: your list, its order, your notes and the last-visit snapshots in `localStorage`.
   - `table.js`: the rows of the side-by-side table.
   - `commute.js`: the home and work pins and the commute panel; `journey.js`: planning with TfL; `places.js`: place search and saving the two places.
   - `share.js`: building and reading share links.
   - `demand.js`: the wording for a school's application figures.
   - `results.js`: the wording for a school's exam results.
+  - `changes.js`: what is new for a school since the last visit.
   - `report.js`: the printed report's map, drawn as SVG from the borough outlines.
   - `discover.js`: the filters for finding schools on the map.
   - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).

@@ -6,11 +6,12 @@ import { demandChips, demandDetail, demandGist } from './demand.js';
 import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
 import { ICONS } from './icons.js';
+import { snapshot, whatChanged } from './changes.js';
 import { clock } from './journey.js';
 import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
-import { Notes } from './store.js';
+import { Notes, Seen } from './store.js';
 import { PREFERENCES, dropIndex, tableCsv, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
@@ -200,6 +201,7 @@ async function loadSchools() {
   renderFind();
   commute.listChanged();
   renderTable();
+  syncSeen();
   if (state.selected && !schools.some((s) => s.urn === state.selected)) {
     showList();
   }
@@ -210,6 +212,43 @@ async function loadSchools() {
     else fitAll();
   }
 }
+
+// ---------------------------------------------------------------------------
+// New since your last visit (changes.js compares; the snapshots are kept in this browser)
+
+const seen = new Seen();
+let news = null; // schools on the list with something new, until "Got it"; null before the first look
+
+/** Note what is new, and remember how every other school on the list looks today. */
+function syncSeen() {
+  news ??= whatChanged((urn) => seen.get(urn), state.schools);
+  const listed = new Set(state.schools.map((s) => s.urn));
+  news = news.filter((n) => listed.has(n.urn));
+  const today = new Date().toISOString().slice(0, 10);
+  // A school with news keeps its old snapshot until the news has been read.
+  for (const s of state.schools) if (!news.some((n) => n.urn === s.urn)) seen.keep(s.urn, snapshot(s), today);
+  seen.save(listed);
+  renderNews();
+}
+
+function renderNews() {
+  const box = $('#news');
+  box.hidden = !news?.length;
+  if (box.hidden) return void (box.innerHTML = '');
+  const since = news.map((n) => n.since).filter(Boolean).sort()[0];
+  box.innerHTML = `<h2 id="news-heading">New since your last visit${since ? ` <span class="muted">on ${esc(fmtDate(since, { day: 'numeric', month: 'long' }))}</span>` : ''}</h2>
+    <ul>${news.map((n) => `<li><button type="button" class="linkish" data-open="${n.urn}">${esc(n.name)}</button><ul>${n.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></li>`).join('')}</ul>
+    <button type="button" class="btn small" data-dismiss>${ICONS.check}Got it</button>`;
+}
+
+$('#news').addEventListener('click', (e) => {
+  const open = e.target.closest('[data-open]');
+  if (open) return void select(Number(open.dataset.open));
+  if (e.target.closest('[data-dismiss]')) {
+    news = [];
+    syncSeen();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Map

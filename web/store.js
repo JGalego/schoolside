@@ -118,3 +118,46 @@ function defaultStorage() {
     return null;
   }
 }
+
+const SEEN_KEY = 'schoolside-seen';
+
+/**
+ * What each school on the list looked like at the last visit, for the "new since your last
+ * visit" note: `{ [urn]: { at: 'YYYY-MM-DD', snap } }`, where `snap` comes from changes.js.
+ */
+export class Seen {
+  constructor(storage = defaultStorage()) {
+    this.storage = storage;
+    this.items = {};
+    try {
+      const parsed = JSON.parse(storage?.getItem(SEEN_KEY) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [urn, kept] of Object.entries(parsed)) {
+          if (/^\d+$/.test(urn) && kept && typeof kept.snap === 'object' && kept.snap) this.items[urn] = { at: typeof kept.at === 'string' ? kept.at : '', snap: kept.snap };
+        }
+      }
+    } catch {
+      /* damaged: start again */
+    }
+  }
+
+  get(urn) {
+    return this.items[urn] || null;
+  }
+
+  /** Remember how a school looks today. */
+  keep(urn, snap, at) {
+    this.items[urn] = { at, snap };
+  }
+
+  /** Forget the schools that are no longer on the list, then write everything down. */
+  save(urns) {
+    const listed = new Set([...urns].map(String));
+    for (const urn of Object.keys(this.items)) if (!listed.has(urn)) delete this.items[urn];
+    try {
+      this.storage?.setItem(SEEN_KEY, JSON.stringify(this.items));
+    } catch {
+      /* storage full or blocked: keep going in memory */
+    }
+  }
+}

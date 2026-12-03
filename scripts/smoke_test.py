@@ -151,11 +151,11 @@ class Walk:
         self.errors: list[str] = []
         self.steps = 0
 
-    def open(self, *, width: int = 1280, height: int = 800, places: bool = False, path: str = "") -> Page:
+    def open(self, *, width: int = 1280, height: int = 800, places: bool = False, path: str = "", storage: dict | None = None) -> Page:
         context = self.browser.new_context(viewport={"width": width, "height": height})
-        if places:
-            saved = json.dumps(json.dumps(PLACES))
-            context.add_init_script(f"localStorage.getItem('schoolside-places') || localStorage.setItem('schoolside-places', {saved});")
+        # What an earlier visit left in the browser; set only once, so that a reload keeps what the page wrote.
+        for key, value in {**({"schoolside-places": PLACES} if places else {}), **(storage or {})}.items():
+            context.add_init_script(f"localStorage.getItem({json.dumps(key)}) || localStorage.setItem({json.dumps(key)}, {json.dumps(json.dumps(value))});")
         context.route("**/*", outside_world)
         page = context.new_page()
         page.set_default_timeout(15_000)
@@ -371,6 +371,28 @@ def report(walk: Walk) -> None:
     page.context.close()
 
 
+def news(walk: Walk) -> None:
+    print("New since the last visit")
+    # Graveney as it might have looked a month ago: an older inspection and last year's results.
+    before = {"name": "Graveney School", "ofsted": ["Good", "2019-01-15"], "ks4": [2025, 63.9], "demand": {"7": [2026, 619, 282]}}
+    page = walk.open(
+        storage={
+            "schoolside-shortlist": [{"urn": 137005}, {"urn": 100054}],
+            "schoolside-seen": {"137005": {"at": "2026-11-01", "snap": before}},
+        }
+    )
+    page.wait_for_selector("#news:not([hidden])")
+    text = page.inner_text("#news")
+    walk.ok("a school that changed is listed with what is new", all(part in text for part in ("1 November", "Graveney School", "Outstanding (it was Good)", "GCSE results are out")))
+    walk.ok("a school seen for the first time is not", "Camden" not in text and "Applications" not in text)
+    page.click("#news [data-dismiss]")
+    walk.ok('"Got it" puts the note away', page.is_hidden("#news"))
+    page.reload()
+    page.wait_for_selector(".card")
+    walk.ok("and it stays away on the next visit", page.is_hidden("#news"))
+    page.context.close()
+
+
 def shared_link(walk: Walk) -> None:
     print("A shared link")
     page = walk.open(path="#schools=137005,100054")
@@ -411,7 +433,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (first_visit, discover, commute, side_by_side, report, shared_link, phone):
+        for part in (first_visit, discover, commute, side_by_side, report, news, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others
