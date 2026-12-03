@@ -260,7 +260,8 @@ $('#news').addEventListener('click', (e) => {
 
 const map = L.map('map', { zoomControl: false }).setView([51.505, -0.11], 11);
 L.control.zoom({ position: 'topright' }).addTo(map);
-// Standard OpenStreetMap tiles, toned down in CSS so the pins stand out.
+// Standard OpenStreetMap tiles, washed out in CSS so that the pins and dots carry the colour,
+// with just enough left to tell parks and water from streets.
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   maxZoom: 19,

@@ -101,7 +101,7 @@ button { font: inherit; color: inherit; }
 .view { flex: 1; }
 .map-wrap { position: relative; min-height: 0; }
 #map { position: absolute; inset: 0; background: #e9ebe6; }
-#map .leaflet-tile-pane { filter: grayscale(.8) contrast(.92) brightness(1.06); }
+#map .leaflet-tile-pane { filter: grayscale(.88) sepia(.07) contrast(.77) brightness(1.14); }
 
 .panel { padding: 16px 18px; }
 .panel + .panel { padding-top: 4px; }
