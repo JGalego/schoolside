@@ -62,6 +62,9 @@ h1 { margin: 0 0 12px; font-size: clamp(27px, 4.6vw, 42px); line-height: 1.12; l
 .glance b { font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .glance b.long { font-size: 19px; line-height: 1.3; padding: 4px 0; }
 .glance small { font-size: 13px; color: var(--muted); }
+.glance.people { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.glance li, .bars li { overflow-wrap: anywhere; }
+.glance .badge { margin-bottom: 8px; }
 
 /* what the colours mean: the app's own */
 .l5 { --level: #0d7a4e; --level-bg: #dcf2e6; --level-fg: #0a5a3a; }
@@ -83,6 +86,8 @@ h1 { margin: 0 0 12px; font-size: clamp(27px, 4.6vw, 42px); line-height: 1.12; l
 
 /* cards */
 .two { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 0 18px; align-items: start; }
+.two.even { grid-template-columns: repeat(2, minmax(0, 1fr)); scroll-margin-top: 12px; }
+.source { margin: -6px 2px 18px; }
 .card { margin: 0 0 18px; padding: 18px 20px 20px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); scroll-margin-top: 12px; }
 h2 { display: flex; align-items: center; gap: 11px; margin: 0 0 12px; font-size: 19px; line-height: 1.3; }
 .badge { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #9fc2ee; }
@@ -107,6 +112,14 @@ td { text-align: right; font-weight: 650; }
 .bars .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
 .bars .middle .track i { background: #aab2bd; }
 .bars .rent .track i { background: var(--price); }
+.bars b small { font-weight: 500; color: var(--muted); margin-left: 6px; }
+.bars .track { position: relative; }
+.bars .track u, .key u { display: block; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--surface); }
+.bars .track u { position: absolute; top: -3px; bottom: -3px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: 13px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 7px; }
+.key i { width: 16px; height: 9px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.key u { height: 15px; margin: 0; }
 .columns { display: flex; align-items: stretch; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .columns li { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 54px; }
 .columns span { display: flex; align-items: flex-end; width: 26px; height: 64px; border-bottom: 1px solid var(--line); }
@@ -132,12 +145,15 @@ td { text-align: right; font-weight: 650; }
 .boroughs a { grid-template-columns: minmax(0, 1fr); }
 
 footer { padding-top: 8px; padding-bottom: 34px; color: var(--muted); font-size: 13px; }
+@media (max-width: 900px) {
+  .glance.people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
   .hero { flex-direction: column; align-items: stretch; padding-top: 14px; }
   .intro { flex-basis: auto; }
   .locator { flex: none; align-self: center; width: min(250px, 80%); }
   .atlas { flex: none; }
-  .two { grid-template-columns: minmax(0, 1fr); }
+  .two, .two.even { grid-template-columns: minmax(0, 1fr); }
   .glance { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .glance b { font-size: 25px; }
   .glance b.long { font-size: 16px; }

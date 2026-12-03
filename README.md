@@ -39,7 +39,7 @@ The site's [front page](https://schoolside.co.uk/) says what it does; the [map](
 12. **Exam results**: for mainstream state schools, the share of pupils meeting the expected standard at the end of primary (with the higher standard and the reading and maths scores), or Attainment 8 and the share with grade 5 or above in English and maths at GCSE (with the latest Progress 8). Each sits beside London's middle school and the two years before, in a *Results* section of the school's page and a column of the side-by-side table.
 13. **A report to print or save as a PDF**: *Report* (above your list) puts everything about your schools into one document: a map with a numbered dot for each school, the side-by-side table, a page for each school (inspection grades, exam results, admissions and how sought-after it was, homes sold nearby and the borough's rents, your notes) and a last page with the sources and what to keep in mind when reading them. It looks up the sold prices it does not have yet and shows how far it has got. Your home, your work and the commutes are left out unless you tick the box, so the report is safe to pass on. The map is drawn from the borough outlines, with no map tiles, so it prints crisply. *Print* on a school's own page makes the same thing for that school alone, on one sheet to take to an open day.
 14. **New since your last visit**: when the data behind a school on your list has changed since you last opened the app (a new inspection, this year's exam results, new application figures, a new name), a note at the top says what is new and what it was before. *Got it* puts it away until the next change.
-15. **A page for every school**: the build also writes a page for each school and each borough ([London schools by borough](https://schoolside.co.uk/school/)): the main figures up top, a small map of London showing where the school is, results and applications charted against London's middle school and earlier years, borough rents, nearby schools and a button that opens the school in the app. They read without JavaScript, preview properly when a link is shared, and are listed in [`sitemap.xml`](https://schoolside.co.uk/sitemap.xml).
+15. **A page for every school**: the build also writes a page for each school and each borough ([London schools by borough](https://schoolside.co.uk/school/)): the main figures up top, a small map of London showing where the school is, results and applications charted against London's middle school and earlier years, borough rents, nearby schools and a button that opens the school in the app. A borough's page also says who lived there at the 2021 Census (residents by age, households with children) and in what homes (owned or rented, flat or house), each beside London as a whole. They read without JavaScript, preview properly when a link is shared, and are listed in [`sitemap.xml`](https://schoolside.co.uk/sitemap.xml).
 
 **Feedback** (top right) takes a fault, wrong information, an idea, a question or some love, with questions to suit each, and files it as an issue in this repository. Visitors use their own GitHub account, or send it anonymously once the small [relay](worker/README.md) is deployed. The GitHub icon beside it leads to the code.
 
@@ -138,6 +138,7 @@ All of these are free and open, and none need an API key.
 | School profiles and comparisons (links only) | DfE [Find and compare school and college profiles](https://find-compare-schools-colleges.service.gov.uk/) (beta) |
 | Sold prices | HM Land Registry [Price Paid Data](https://landregistry.data.gov.uk/app/ppd), queried live through its SPARQL endpoint |
 | Average rents by borough | ONS [Price Index of Private Rents](https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics) (monthly; the newest release is found through ONS's JSON view of the dataset page) |
+| Residents and homes by borough | ONS [Census 2021](https://www.nomisweb.co.uk/sources/census_2021_bulk) bulk tables on Nomis: age (TS007A), households (TS003), tenure (TS054) and kind of home (TS044), committed as `web/census.json`; rebuild it with `just census` |
 | Borough boundaries | ONS Open Geography Portal, Local Authority Districts (May 2025, generalised to 20 m), committed as `web/boroughs.geojson` |
 | Tube map | Transport for London [Unified API](https://tfl.gov.uk/info-for/open-data-users/) (stations and the order each line calls at them), committed as `web/tube.json`; refresh it with `just tube` |
 | Admissions links | GOV.UK "apply for a [primary](https://www.gov.uk/apply-for-primary-school-place) / [secondary](https://www.gov.uk/apply-for-secondary-school-place) school place" pages, one per council |
@@ -186,6 +187,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `index.html`: the front page; `map/index.html`: the app. Their scripts and styles sit in `web/`. The front page's pictures (`welcome.jpg`, and `welcome-phone.jpg` for phones) are stills of the app taken on 3 December 2026, so retake them when the app's looks change; its Donate link is written into the page, apart from `DONATE_URL` in `app.js`.
   - `front.js`: sends links that point at the front page, from when the map was there, on to the map; `welcome.html` forwards to the front page.
   - `boroughs.geojson`: borough boundaries and label points.
+  - `census.json`: the 2021 Census figures on the borough pages.
   - `school.css`: the style of the school and borough pages; `preview.png`: the picture link previews show.
   - `school/` and `sitemap.xml`: those pages and their list, written by the build and not committed.
   - `tube.js`, `tube.json`: the Tube map layer and its stations and lines.
@@ -203,6 +205,7 @@ Contains public sector information licensed under the Open Government Licence v3
 - `worker/`: an optional Cloudflare Worker ([setup](worker/README.md)): the anonymous feedback relay and, if given a key, the route for TfL journey requests.
 - `scripts/build_boroughs.py`: builds `web/boroughs.geojson` from ONS.
 - `scripts/build_tube.py`: builds `web/tube.json` from TfL.
+- `scripts/build_census.py`: builds `web/census.json` from the ONS.
 - `scripts/site_changed.py`: tells the workflow whether the built site differs from the live one.
 - `src/home_school/pages.py`: the school and borough pages and the sitemap; `scripts/build_preview.py` draws the preview picture.
 - `scripts/smoke_test.py`: the browser walk-through that runs before every deploy (`just smoke`).

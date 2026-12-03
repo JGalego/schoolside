@@ -32,6 +32,7 @@ MANIFEST = "content.json"
 SITEMAP = "sitemap.xml"
 PREVIEW_IMAGE = "preview.png"
 BOROUGHS = "boroughs.geojson"  # committed, beside the app
+CENSUS = "census.json"  # the same: rebuilt by scripts/build_census.py
 MAP_PAGE = "map/"  # the app itself; the site's front page is written by hand
 NEARBY = 5
 # Shown only if web/counter.js has been given a counter's address, which it then reveals.
@@ -52,6 +53,12 @@ ICONS = {
     'route': '<circle cx="5" cy="15" r="2"/><circle cx="15" cy="5" r="2"/><path d="M7 15h4.5a2.5 2.5 0 0 0 0-5h-3a2.5 2.5 0 0 1 0-5H13"/>',
     'globe': '<circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.2 2 3.3 4.4 3.3 7.2s-1.1 5.2-3.3 7.2c-2.2-2-3.3-4.4-3.3-7.2S7.8 4.8 10 2.8Z"/>',
     'ext': '<path d="M11 3h6v6h-1.5V5.56l-6.47 6.47-1.06-1.06 6.47-6.47H11V3ZM4 5.5C4 4.67 4.67 4 5.5 4H9v1.5H5.5v9h9V11H16v3.5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z"/>',
+    # for the census figures: only these pages have them
+    'people': '<circle cx="7.5" cy="6.5" r="2.8"/><path d="M2.5 16.5c0-3 2.2-5 5-5s5 2 5 5M13 4a2.7 2.7 0 0 1 0 5.2M14.8 11.8c1.7.7 2.7 2.4 2.7 4.7"/>',
+    'child': '<circle cx="10" cy="5" r="2.6"/><path d="M5 10.2 10 9.4l5 .8M10 9.4v4.4M10 13.8l-2.8 3.7M10 13.8l2.8 3.7"/>',
+    'family': '<circle cx="6.5" cy="5" r="2.4"/><path d="M2.8 17v-4.3a3.7 3.7 0 0 1 7.4 0V17"/><circle cx="14.5" cy="9.6" r="1.9"/><path d="M12 17v-1.3a2.5 2.5 0 0 1 5 0V17"/>',
+    'house': '<path d="m2.8 9.4 7.2-6 7.2 6M4.8 8v8.8h10.4V8M8.3 16.8v-4.6h3.4v4.6"/>',
+    'homes': '<path d="M3.5 16.8V3.5H11v13.3M11 8.5h5.5v8.3M2 16.8h16M6 6.8h2.5M6 10h2.5M6 13.2h2.5M13.2 11.5h1.2M13.2 14h1.2"/>',
 }
 FILLED_ICONS = {"ext"}
 
@@ -519,11 +526,77 @@ def school_page(s: dict, *, meta: dict, rents: dict, nearby: list, site: str, lo
     return head + _top(root, hero) + body + _foot(meta, root)
 
 
+# --- the census, on borough pages ------------------------------------------------------
+
+AGE_BANDS = (("under5", "Under 5"), ("5to9", "5 to 9"), ("10to14", "10 to 14"), ("15to19", "15 to 19"), ("20to39", "20 to 39"), ("40to64", "40 to 64"), ("65plus", "65 and over"))
+TENURES = (("owned", "Owned, outright or with a mortgage"), ("private", "Rented privately"), ("social", "Rented from the council or a housing association"), ("shared", "Shared ownership"), ("free", "Lived in rent free"))
+HOME_TYPES = (("flat", "Flat or maisonette"), ("terraced", "Terraced house"), ("semi", "Semi-detached house"), ("detached", "Detached house"), ("other", "Caravan or other temporary home"))
+
+
+def _share(counts: dict, *keys: str) -> float:
+    """What percentage of all of `counts` falls under `keys`."""
+    total = sum(counts.values())
+    return 100 * sum(counts[k] for k in keys) / total if total else 0.0
+
+
+def _percent(value: float) -> str:
+    return f"{value:.0f}%"
+
+
+def _children(area: dict) -> tuple[float, float]:
+    """The share of residents under 15, and of households with dependent children."""
+    return _share(area["ages"], "under5", "5to9", "10to14"), 100 * area["with_children"] / area["households"]
+
+
+def _compared(name: str, labels, here: dict, london: dict) -> str:
+    """A bar for each share in the borough, with a mark where London as a whole stands. Shares
+    that round to nothing in both are left out."""
+    rows = [(label, _share(here, key), _share(london, key)) for key, label in labels]
+    rows = [row for row in rows if max(row[1], row[2]) >= 0.5]
+    top = max(max(a, b) for _, a, b in rows) or 1
+    out = "".join(
+        f'<li><span class="what">{_text(label)}</span><span class="track"><i style="width:{a / top * 100:.1f}%"></i><u style="left:{b / top * 100:.1f}%"></u></span>'
+        f"<b>{_percent(a)} <small>London {_percent(b)}</small></b></li>"
+        for label, a, b in rows
+    )
+    return f'<ul class="bars compared" aria-label="{_text(name)}, against London">{out}</ul>'
+
+
+def _census_tiles(area: dict, london: dict) -> str:
+    young, families = _children(area)
+    london_young, london_families = _children(london)
+    tiles = (
+        ("people", "Residents", f"{area['residents']:,}", "at the 2021 Census"),
+        ("child", "Aged under 15", _percent(young), f"London: {_percent(london_young)}"),
+        ("family", "Households with children", _percent(families), f"London: {_percent(london_families)}"),
+        ("house", "Homes owned", _percent(_share(area["tenure"], "owned")), f"London: {_percent(_share(london['tenure'], 'owned'))}"),
+    )
+    out = "".join(f'<li><i class="badge">{_icon(icon)}</i><span>{label}</span><b>{value}</b><small>{sub}</small></li>' for icon, label, value, sub in tiles)
+    return f'<ul class="glance people">{out}</ul>\n'
+
+
+def _census_cards(name: str, area: dict, census: dict) -> str:
+    london = census["london"]
+    key = f'<p class="key"><span><i></i>{_text(name)}</span><span><u></u>London as a whole</span></p>'
+    people = f"{key}<h3>Residents by age</h3>{_compared('Residents by age', AGE_BANDS, area['ages'], london['ages'])}"
+    homes = (
+        f"{key}<h3>Who owns or rents them</h3>{_compared('Who owns or rents homes', TENURES, area['tenure'], london['tenure'])}"
+        f"<h3>What kind they are</h3>{_compared('Kinds of home', HOME_TYPES, area['homes'], london['homes'])}"
+    )
+    note = (
+        f'<p class="note source">ONS <a href="{_text(census["source"])}">Census 2021</a>, taken on {_text(_day(census["census_day"]))} during a COVID-19 lockdown, '
+        "when some people were living away from their usual home. Places, central London most of all, may have changed since.</p>"
+    )
+    return f'<div class="two even" id="census">\n{_card("Who lives here", "people", people)}{_card("Their homes", "homes", homes)}</div>\n{note}\n'
+
+
 PHASE_ORDER = ("Primary", "Secondary", "All-through", "Nursery", "16 plus")
 LEVEL_NAMES = (("l5", "Outstanding / Exceptional"), ("l4", "Good / Strong"), ("l3", "Expected"), ("l2", "Requires improvement"), ("l1", "Inadequate / Urgent"), ("l0", "No grade"), ("ring", "Independent"))
 
 
-def borough_page(name: str, schools: list[dict], *, meta: dict, site: str, rents: dict | None = None, london: LondonMap | None = None) -> str:
+def borough_page(
+    name: str, schools: list[dict], *, meta: dict, site: str, rents: dict | None = None, london: LondonMap | None = None, census: dict | None = None
+) -> str:
     slug = council_slug(name)
     root = "../../../"
     groups, jumps = [], []
@@ -539,6 +612,11 @@ def borough_page(name: str, schools: list[dict], *, meta: dict, site: str, rents
             )
             groups.append(f'<section class="card wide" id="{anchor}">\n<h2><span class="badge">{_icon("table")}</span>{_text(title)}</h2>\n<ul class="near">{items}</ul>\n</section>\n')
     summary = f"All {len(schools)} schools in {name}, with their Ofsted outcomes, exam results, how sought-after they are and the rents around them."
+    area = ((census or {}).get("boroughs") or {}).get(name)
+    tiles, people = "", ""
+    if area:
+        tiles, people = _census_tiles(area, census["london"]), _census_cards(name, area, census)
+        jumps.append('<li><a href="#census">Who lives here</a></li>')
     figure = london.figure(name, f"../../maps/{slug}.svg", f"A map of London with {name} picked out") if london and name in london.paths else ""
     hero = f"""<div class="intro">
 <p class="crumbs"><a href="../../">London</a></p>
@@ -550,7 +628,7 @@ def borough_page(name: str, schools: list[dict], *, meta: dict, site: str, rents
     key = "".join(f'<li><i class="dot {level}"></i>{label}</li>' for level, label in LEVEL_NAMES if any(_level(s) == level for s in schools))
     renting = _card("Renting in the borough", "rent", _rents(name, rents or {}, ""), " wide")
     head = _head(title=f"Schools in {name} · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/borough/{slug}/", site=site, root=root)
-    return head + _top(root, hero) + f'<ul class="legend" aria-label="What the dots mean">{key}</ul>\n' + "".join(groups) + renting + _foot(meta, root)
+    return head + _top(root, hero) + tiles + f'<ul class="legend" aria-label="What the dots mean">{key}</ul>\n' + "".join(groups) + people + renting + _foot(meta, root)
 
 
 def index_page(boroughs: dict[str, list[dict]], *, meta: dict, site: str, london: LondonMap | None = None) -> str:
@@ -577,7 +655,7 @@ def sitemap(urls: list[str]) -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
 
 
-def page_files(payload: dict, rents: dict, site: str, boroughs_map: dict | None = None) -> dict[str, str]:
+def page_files(payload: dict, rents: dict, site: str, boroughs_map: dict | None = None, census: dict | None = None) -> dict[str, str]:
     """Every generated page, keyed by its path under `web/`. `site` is the site's own address."""
     site = site.rstrip("/") + "/"
     meta, schools = payload["meta"], payload["schools"]
@@ -590,7 +668,7 @@ def page_files(payload: dict, rents: dict, site: str, boroughs_map: dict | None 
 
     files = {f"{PAGES_DIR}/index.html": index_page(boroughs, meta=meta, site=site, london=london)}
     for name, members in boroughs.items():
-        files[f"{PAGES_DIR}/borough/{council_slug(name)}/index.html"] = borough_page(name, members, meta=meta, site=site, rents=rents, london=london)
+        files[f"{PAGES_DIR}/borough/{council_slug(name)}/index.html"] = borough_page(name, members, meta=meta, site=site, rents=rents, london=london, census=census)
         if london and name in london.paths:
             files[f"{PAGES_DIR}/maps/{council_slug(name)}.svg"] = london.locator(name)  # one drawing, shared by the borough's pages
     for s in schools:
@@ -607,8 +685,8 @@ def page_files(payload: dict, rents: dict, site: str, boroughs_map: dict | None 
 
 def write_pages(web_dir: Path, payload: dict, rents: dict, site: str) -> int:
     """Replace `web_dir/school/` and the sitemap with this build's; returns how many school pages."""
-    outlines = web_dir / BOROUGHS
-    files = page_files(payload, rents, site, json.loads(outlines.read_text(encoding="utf-8")) if outlines.is_file() else None)
+    outlines, census = (json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None for p in (web_dir / BOROUGHS, web_dir / CENSUS))
+    files = page_files(payload, rents, site, outlines, census)
     out = web_dir / PAGES_DIR
     tmp = web_dir / f"{PAGES_DIR}.tmp"
     shutil.rmtree(tmp, ignore_errors=True)

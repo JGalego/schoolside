@@ -39,6 +39,10 @@ smoke: _data
 boroughs:
     uv run python scripts/build_boroughs.py
 
+# Rebuild the borough census figures (web/census.json) from the ONS's Census 2021 tables
+census:
+    uv run python scripts/build_census.py
+
 # Rebuild the Tube map (web/tube.json) from Transport for London's open data
 tube:
     uv run python scripts/build_tube.py

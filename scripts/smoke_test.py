@@ -476,6 +476,13 @@ def school_pages(walk: Walk) -> None:
     walk.ok("and then opens it", "Graveney School" in page.inner_text("#detail-view h2"))
     page.goto(walk.base + "school/")
     page.click("a[href='borough/wandsworth/']")
+    people = page.inner_text("main")
+    walk.ok(
+        "a borough's page says who lives there, beside London",
+        page.locator(".glance.people li .badge svg").count() == 4 and page.locator("#census .card").count() == 2 and "London as a whole" in people,
+    )
+    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    walk.ok(f"and fits a phone (overflow {overflow}px)", overflow <= 0)
     page.click("a[href='../../137005/']")
     walk.ok("the borough lists lead to it too", page.url.endswith("/school/137005/"))
     context.close()

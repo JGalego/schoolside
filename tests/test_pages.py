@@ -94,6 +94,34 @@ def test_with_borough_outlines_the_pages_show_where_a_school_is(payload):
     assert not [u for u in urls if u.endswith(".svg")]
 
 
+CENSUS = json.loads((Path(__file__).resolve().parent.parent / "web" / "census.json").read_text(encoding="utf-8"))
+
+
+def test_a_borough_page_says_who_lives_there_beside_london(payload):
+    area = {"residents": 1000, "ages": {"under5": 50, "5to9": 50, "10to14": 100, "15to19": 50, "20to39": 400, "40to64": 250, "65plus": 100},
+            "households": 400, "with_children": 100, "tenure": {"owned": 100, "shared": 0, "social": 100, "private": 200, "free": 0},
+            "homes": {"detached": 0, "semi": 40, "terraced": 60, "flat": 300, "other": 0}}
+    london = {**area, "residents": 8000, "with_children": 140, "tenure": {"owned": 200, "shared": 4, "social": 96, "private": 100, "free": 0}}
+    census = {"census_day": "2021-03-21", "source": "https://www.nomisweb.co.uk/", "london": london, "boroughs": {"Wandsworth": area}}
+    files = pages.page_files(payload, RENTS, SITE, census=census)
+    page = files["school/borough/wandsworth/index.html"]
+    assert "<span>Residents</span><b>1,000</b>" in page
+    tiles = page[page.index('<ul class="glance people">'):page.index('<ul class="legend"')]
+    assert tiles.count('<i class="badge"><svg class="icon"') == 4 and len(set(re.findall(r"<svg.*?</svg>", tiles))) == 4  # one each, all different
+    assert "<span>Aged under 15</span><b>20%</b>" in page
+    assert "<span>Households with children</span><b>25%</b><small>London: 35%</small>" in page
+    assert "<span>Homes owned</span><b>25%</b><small>London: 50%</small>" in page
+    assert '<i style="width:100.0%"></i><u style="left:50.0%"></u></span><b>50% <small>London 25%</small></b>' in page  # private renting
+    assert "Shared ownership" in page and "Lived in rent free" not in page and "Detached house" not in page  # nothing in either
+    assert 'href="#census"' in page and 'id="census"' in page and "COVID-19" in page and "21 March 2021" in page
+    assert 'id="census"' not in files["school/borough/camden/index.html"]  # no figures for it here
+
+
+def test_the_committed_census_figures_make_a_card_for_every_borough(payload):
+    page = pages.page_files(payload, RENTS, SITE, census=CENSUS)["school/borough/camden/index.html"]
+    assert "<span>Residents</span><b>210,135</b>" in page and "Flat or maisonette" in page
+
+
 def test_without_outlines_there_are_no_maps(payload):
     files = pages.page_files(payload, RENTS, SITE)
     assert not [f for f in files if f.endswith(".svg")]
