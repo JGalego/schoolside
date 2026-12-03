@@ -25,11 +25,17 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+env:
+  # The copy on Cloudflare (wrangler.jsonc), which is to take over schoolside.co.uk from GitHub
+  # Pages. It is compared with the build here before deploying, like the live site is.
+  CLOUDFLARE_URL: https://schoolside.jgalego.workers.dev
+
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       deploy: ${{ steps.changed.outputs.deploy }}
+      cloudflare: ${{ steps.cloudflare.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -80,6 +86,47 @@ jobs:
         if: steps.changed.outputs.deploy == 'true'
         with:
           path: web
+      - id: cloudflare
+        name: Is the Cloudflare copy different, and can it be deployed?
+        env:
+          EVENT: ${{ github.event_name }}
+          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [ "$READY" != "true" ]; then
+            echo "The CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not set: not deploying to Cloudflare." >&2
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "Manual run: deploying to Cloudflare." >&2
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            uv run python scripts/site_changed.py "$CLOUDFLARE_URL" web >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.cloudflare.outputs.deploy == 'true'
+        with:
+          name: site
+          path: web
+          retention-days: 1
+
+  # Separate from the GitHub Pages deploy, so that one failing does not hold up the other.
+  cloudflare:
+    needs: build
+    if: needs.build.outputs.cloudflare == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4 # for wrangler.jsonc
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy web/ to the schoolside Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy
 
   deploy:
     needs: build

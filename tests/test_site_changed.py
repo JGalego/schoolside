@@ -126,3 +126,11 @@ def test_the_school_pages_are_compared_by_their_hash(tmp_path, live):
     # Only the manifest is fetched: a page that differs under the same hash is not even looked at.
     assert site_changed.differences(url, add_pages(make_site(tmp_path / "built"), "sha256:a", "<html>two</html>")) == []
     assert site_changed.differences(url, add_pages(make_site(tmp_path / "built2"), "sha256:b", "<html>two</html>")) == ["changed: school/content.json"]
+
+
+def test_cloudflare_settings_files_are_not_compared(tmp_path, live):
+    # Cloudflare reads web/_headers and never serves it, so it is always missing from the live site.
+    _, url = live
+    built = make_site(tmp_path / "built")
+    (built / "_headers").write_text("/*\n  Access-Control-Allow-Origin: *\n")
+    assert site_changed.differences(url, built) == []

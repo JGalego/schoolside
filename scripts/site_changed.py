@@ -7,10 +7,11 @@ that does not touch the site, does not redeploy an identical copy.
 Every file in web/ is compared with the same file on the live site, except the thousands of
 API files under web/api/v1/ and school pages under web/school/: api/v1/index.json and
 school/content.json each hold a hash of all the others, so comparing those covers them. Only `built_at`, the time the data files were generated, is ignored, because it
-differs on every build. If the live site
+differs on every build. Files the host reads as settings rather than serves (web/_headers, for
+Cloudflare) are not compared either. If the live site
 cannot be reached, or a file is missing there, the answer is true: deploying is the safe default.
 
-Usage: python scripts/site_changed.py https://user.github.io/repo [web]
+Usage: python scripts/site_changed.py https://schoolside.co.uk [web]
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ PAGES_MANIFEST = f"{PAGES_PREFIX}content.json"
 # Folders of thousands of generated files, each with one file that holds a hash of the rest.
 HASHED = {API_PREFIX: API_INDEX, PAGES_PREFIX: PAGES_MANIFEST}
 STAMPED_FILES = {"data/schools.json", API_INDEX}  # the files that record when they were built
+# Read by Cloudflare as settings and never served, so they can never match the live site.
+NOT_SERVED = {"_headers"}
 
 
 def normalise(rel: str, body: bytes) -> bytes:
@@ -63,6 +66,8 @@ def differences(base_url: str, web_dir: Path, get=fetch) -> list[str]:
     hashed = {prefix: index for prefix, index in HASHED.items() if (web_dir / index).is_file()}
     for path in sorted(p for p in web_dir.rglob("*") if p.is_file()):
         rel = path.relative_to(web_dir).as_posix()
+        if rel in NOT_SERVED:
+            continue
         if any(rel.startswith(prefix) and rel != index for prefix, index in hashed.items()):
             continue  # covered by the hash in that folder's index
         live = get(f"{base}/{rel}?nocache={nonce}")

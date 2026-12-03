@@ -1,0 +1,10 @@
+# Response headers for the copy of the site on Cloudflare (see wrangler.jsonc). Cloudflare reads
+# this file and does not serve it. GitHub Pages ignores it and sends similar headers by itself.
+
+# Any website may fetch the API (and the rest) from the browser, as GitHub Pages allows.
+/*
+  Access-Control-Allow-Origin: *
+
+# The workers.dev address is a working copy: keep it out of search results.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex
