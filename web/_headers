@@ -5,6 +5,13 @@
 /*
   Access-Control-Allow-Origin: *
 
+# Cloudflare sends .txt files without a character set, which many clients then read as Latin-1;
+# these are UTF-8 (the school summaries have dashes).
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+/llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+
 # The workers.dev address is a working copy: keep it out of search results.
 https://:worker.:account.workers.dev/*
   X-Robots-Tag: noindex
