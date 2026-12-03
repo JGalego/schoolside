@@ -7,6 +7,7 @@ import {
   haversineM,
   monthsAgo,
   parseSparqlSales,
+  pricesByType,
   recentSales,
   saleDotRadius,
   salesByPostcode,
@@ -200,4 +201,12 @@ test('sold-price dots grow as the map zooms in', () => {
   const radii = [10, 13, 14, 15, 16, 18].map(saleDotRadius);
   assert.deepEqual([...radii].sort((a, b) => a - b), radii);
   assert.ok(radii[0] <= 2.5 && radii.at(-1) >= 6);
+});
+
+test('prices by type count every sale and take the median of market sales', () => {
+  const rows = pricesByType(parseSparqlSales(BINDINGS));
+  assert.deepEqual(rows.map((r) => [r.code, r.count, r.market, r.median]), [['S', 1, 1, 975000], ['F', 2, 1, 590000]]);
+  assert.equal(rows[1].label, 'Flat / maisonette');
+  assert.equal(pricesByType([{ type: 'D', price: 5, standard: false }])[0].median, null);
+  assert.deepEqual(pricesByType([]), []);
 });

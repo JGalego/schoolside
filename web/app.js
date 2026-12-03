@@ -5,7 +5,7 @@ import { loadSchoolData, loadRentFigures } from './data.js';
 import { demandChips, demandDetail, demandGist } from './demand.js';
 import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
-import { saleDotRadius, salesByPostcode } from './homes.js';
+import { pricesByType, saleDotRadius, salesByPostcode } from './homes.js';
 import { ICONS } from './icons.js';
 import { snapshot, whatChanged } from './changes.js';
 import { TFL_RELAY, clock } from './journey.js';
@@ -1964,13 +1964,6 @@ function renderSales(s) {
 
   const data = st.data;
   const stats = data.stats;
-  const counts = {};
-  for (const x of data.sales) counts[x.type] = (counts[x.type] || 0) + 1;
-  const tile = (k, v, sub) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
-  const houseCount = ['D', 'S', 'T'].reduce((n, t) => n + (stats.by_type[t]?.count || 0), 0);
-  const typeRows = Object.entries(stats.by_type)
-    .map(([, t]) => `${esc(t.label)}: ${shortPrice(t.median)} (${t.count})`)
-    .join(' · ');
 
   if (!data.sales.length) {
     box.innerHTML = `<p class="muted">No sales registered within ${radiusLabel(prefs.radius)} since ${fmtDate(data.since)}.</p>`;
@@ -1980,19 +1973,10 @@ function renderSales(s) {
 
   const list = filteredSales();
   const shown = list.slice(0, state.salesShown);
+  const medians = [stats.median_house && `median house <strong>${shortPrice(stats.median_house)}</strong>`, stats.median_flat && `flat <strong>${shortPrice(stats.median_flat)}</strong>`].filter(Boolean);
   box.innerHTML = `
-    <div class="stats">
-      ${tile('Sales', stats.count.toLocaleString('en-GB'), `since ${monthYear(data.since)}`)}
-      ${tile('Median house', stats.median_house ? shortPrice(stats.median_house) : '–', houseCount ? `${houseCount} sales` : 'none sold')}
-      ${tile('Median flat', stats.median_flat ? shortPrice(stats.median_flat) : '–', stats.by_type.F ? `${stats.by_type.F.count} sales` : 'none sold')}
-    </div>
-    ${typeRows ? `<p class="note" style="margin-top:8px">Median by type: ${typeRows}</p>` : ''}
-    <div class="type-filter" role="group" aria-label="Property types">
-      ${Object.keys(TYPE_LABELS)
-        .filter((t) => counts[t])
-        .map((t) => `<button type="button" class="toggle" data-type="${t}" aria-pressed="${state.salesTypes.has(t)}">${TYPE_LABELS[t]} <span class="num">${counts[t]}</span></button>`)
-        .join('')}
-    </div>
+    <p class="sales-headline">${[`<strong>${stats.count.toLocaleString('en-GB')}</strong> ${stats.count === 1 ? 'sale' : 'sales'} since ${monthYear(data.since)}`, ...medians].join(' · ')}</p>
+    ${typeChart(data.sales)}
     <div class="sales-bar">
       <span class="small muted">${countOf(list.length, 'sale')} at ${countOf(salesByPostcode(list).length, 'postcode')} on the map</span>
       <select id="sales-sort" aria-label="Sort sales">
@@ -2001,7 +1985,7 @@ function renderSales(s) {
     </div>
     <ul class="sales" id="sales-list">${shown.map(saleItem).join('')}</ul>
     ${list.length > shown.length ? `<p><button class="btn small" id="sales-more" type="button">${ICONS.more}Show ${Math.min(60, list.length - shown.length)} more</button></p>` : ''}
-    <p class="note">Sales registered with HM Land Registry since ${fmtDate(data.since)} (newest on file: ${fmtDate(data.latest)}). Registration lags completion by a few weeks to months. Medians exclude non-market transfers such as repossessions.</p>`;
+    <p class="note">Sales registered with HM Land Registry since ${fmtDate(data.since)} (newest on file: ${fmtDate(data.latest)}). Registration lags completion by a few weeks to months. ${nonMarketNote(data.sales)}</p>`;
 
   state.priceBreaks = quantileBreaks(data.sales.map((x) => x.price));
   drawSales(list);
@@ -2013,6 +1997,7 @@ function renderSales(s) {
       if (state.salesTypes.has(t)) state.salesTypes.delete(t);
       else state.salesTypes.add(t);
       renderSales(s);
+      $(`#sales [data-type="${t}"]`)?.focus(); // the chart was redrawn under the pointer
     }),
   );
   $('#sales-sort').addEventListener('change', (e) => {
@@ -2033,6 +2018,40 @@ function renderSales(s) {
     if (li) highlightSale(li.dataset.id);
   });
   ul.addEventListener('mouseleave', () => highlightSale(null));
+}
+
+/**
+ * A bar for the median price of each property type. A row is also the switch that shows or
+ * hides that type in the list and on the map. "Other" is too mixed to draw against homes.
+ */
+function typeChart(sales) {
+  const rows = pricesByType(sales);
+  const homes = (r) => r.code !== 'O' && r.median;
+  const top = Math.max(...rows.filter(homes).map((r) => r.median), 1);
+  const detail = (r) => {
+    const from = r.median ? `median ${gbp.format(r.median)} from ${countOf(r.market, 'market sale')}` : 'no market sale to take a median of';
+    return `${r.label}: ${countOf(r.count, 'sale')}, ${from}${r.code === 'O' ? '. A mix of property, so it has no bar' : ''}`;
+  };
+  return `<div class="type-chart" role="group" aria-label="Median price by property type. Choose which types are shown.">
+    <div class="tc-head" aria-hidden="true"><span>Show</span><span>Median price</span></div>
+    ${rows
+      .map(
+        (r) => `<button type="button" class="tc-row" data-type="${r.code}" aria-pressed="${state.salesTypes.has(r.code)}" title="${esc(detail(r))}">
+      <span class="tc-box" aria-hidden="true"></span>
+      <span class="tc-name">${esc(TYPE_LABELS[r.code])} <span class="tc-count">${r.count.toLocaleString('en-GB')}</span></span>
+      <span class="tc-track" aria-hidden="true">${homes(r) ? `<i style="width:${((r.median / top) * 100).toFixed(1)}%"></i>` : ''}</span>
+      <span class="tc-value">${r.median ? shortPrice(r.median) : '–'}</span>
+    </button>`,
+      )
+      .join('')}
+  </div>`;
+}
+
+/** Why a median can rest on fewer sales than are counted beside it. */
+function nonMarketNote(sales) {
+  const n = sales.filter((x) => !x.standard).length;
+  if (!n) return '';
+  return `Medians leave out ${countOf(n, 'non-market sale')} (repossessions, transfers to companies and the like), though ${n === 1 ? 'it is' : 'they are'} counted and listed.`;
 }
 
 function saleItem(x) {

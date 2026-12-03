@@ -146,7 +146,7 @@ def record(url: str, raw_dir: Path) -> tuple[Path, float]:
 
         # 5. Property search: sold prices around the school, filters, then renting.
         scroll_sidebar(500, step=100)
-        page.wait_for_selector("#sales .stats", timeout=60000)
+        page.wait_for_selector("#sales .type-chart", timeout=60000)
         pause(700)
         page.select_option("#h-beds", "3")
         pause(450)

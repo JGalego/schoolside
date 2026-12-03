@@ -114,6 +114,20 @@ export function summarisePrices(sales) {
   };
 }
 
+/**
+ * What sold, by property type in a fixed order, leaving out types that did not: how many
+ * sales (`count`), how many of them were market sales (`market`) and the median of those.
+ */
+export function pricesByType(sales) {
+  return Object.entries(PROPERTY_TYPES)
+    .map(([code, label]) => {
+      const here = sales.filter((s) => s.type === code);
+      const market = here.filter((s) => s.standard);
+      return { code, label, count: here.length, market: market.length, median: median(market.map((s) => s.price)) };
+    })
+    .filter((row) => row.count);
+}
+
 // --- the map ----------------------------------------------------------------------
 
 /**
