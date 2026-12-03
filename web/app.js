@@ -3,6 +3,7 @@
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { demandChips, demandDetail, demandGist } from './demand.js';
+import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
 import { ICONS } from './icons.js';
 import { buildShareUrl, parseShareHash } from './share.js';
@@ -43,6 +44,7 @@ const DONATE_URL = '';
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+const num = (n) => n.toLocaleString('en-GB');
 
 // Buttons written in index.html name their icon in `data-icon`, so each is drawn in one place.
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', ICONS[el.dataset.icon]);
@@ -73,6 +75,7 @@ const prefs = (() => {
   const defaults = {
     colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy',
     showAll: false, showBoroughs: false, showRents: false, showTube: false, // map layers
+    find: null, // which of London's schools the "every school" layer shows (discover.js)
     keyOpen: null, // the map key: null means open on a wide screen, shut on a narrow one
     sections: {}, // which parts of a school's page are open, once the user has chosen
     ...COMMUTE_DEFAULTS,
@@ -83,6 +86,7 @@ const prefs = (() => {
     return defaults;
   }
 })();
+prefs.find = cleanFilters(prefs.find);
 const savePrefs = () => localStorage.setItem('home-school-prefs', JSON.stringify(prefs));
 
 const state = {
@@ -97,7 +101,8 @@ const state = {
   salesSort: 'date',
   salesShown: 60,
   activeSale: null,
-  allSchools: null,
+  allSchools: null, // every London school with a location, once the layer has been asked for
+  allShown: [], // those of them that the filters let through
   boroughs: null, // GeoJSON of the London boroughs
   boroughFilter: null, // borough name the list is filtered to
   comparePicks: null, // URNs ticked for the DfE comparison; null means the first six
@@ -156,6 +161,7 @@ async function loadSchools() {
   renderList();
   renderMarkers();
   renderLegend();
+  renderFind();
   commute.listChanged();
   if (state.selected && !schools.some((s) => s.urn === state.selected)) {
     showList();
@@ -348,7 +354,8 @@ function renderLegend() {
       .join('');
     parts.push(`<section>
       <div class="key-title"><h5 ${ofsted ? 'title="Report cards have no overall grade, so their pins show the weakest area"' : ''}>Schools by</h5><div class="seg" role="group" aria-label="Colour schools by">${seg}</div></div>
-      ${rows.map(([c, t]) => `<div class="li"><span class="swatch" style="background:${c}"></span>${t}</div>`).join('')}</section>`);
+      ${rows.map(([c, t]) => `<div class="li"><span class="swatch" style="background:${c}"></span>${t}</div>`).join('')}
+      ${filtered() ? `<div class="key-note">Filtered: ${num(state.allShown.length)} of ${num(state.allSchools.length)} schools shown</div>` : ''}</section>`);
   }
   const breaks = state.priceBreaks;
   if (state.selected && breaks && state.sales?.status === 'ready' && state.sales.data.sales.length) {
@@ -381,6 +388,7 @@ async function showAllSchools(on) {
   if (!on) {
     map.removeLayer(layers.all);
     renderLegend();
+    renderFind();
     return;
   }
   if (!(await ensureAllSchools())) return;
@@ -401,10 +409,15 @@ async function ensureAllSchools() {
   return state.allSchools;
 }
 
+const allMarkers = new Map(); // URN -> dot, for the schools on show
+
 function paintAllSchools() {
   if (!state.allSchools) return;
   layers.all.clearLayers();
-  for (const p of state.allSchools) {
+  allMarkers.clear();
+  const home = commute.home();
+  state.allShown = state.allSchools.filter((p) => matches(p, prefs.find, home));
+  for (const p of state.allShown) {
     const m = L.circleMarker([p.lat, p.lng], {
       renderer: canvas,
       radius: 4.5,
@@ -416,14 +429,40 @@ function paintAllSchools() {
     m.bindTooltip(esc(p.name), { direction: 'top', offset: [0, -4] });
     m.bindPopup(() => allSchoolPopup(p));
     m.addTo(layers.all);
+    allMarkers.set(p.urn, m);
   }
+  if (home && prefs.find.within) {
+    // A ring shows how far "within a mile of home" reaches.
+    L.circle([home.lat, home.lng], {
+      renderer: canvas,
+      radius: Number(prefs.find.within) * METRES_PER_MILE,
+      color: '#1f3a5f',
+      weight: 1.5,
+      dashArray: '5 6',
+      fill: false,
+      interactive: false,
+    }).addTo(layers.all);
+  }
+  renderFind();
 }
 
 function allSchoolPopup(p) {
   const div = document.createElement('div');
-  const onList = state.schools.some((s) => s.urn === p.urn);
+  const s = db.schools.get(p.urn) || p;
+  const onList = state.schools.some((x) => x.urn === p.urn);
+  const home = commute.home();
+  const about = [
+    s.phase_group,
+    ages(s),
+    s.gender === 'Girls' || s.gender === 'Boys' ? `${s.gender} only` : '',
+    s.religion,
+    s.type_group === 'Independent schools' ? 'Independent' : '',
+  ].filter(Boolean);
+  const demand = demandChips(s).map((c) => `<span class="chip outline" title="${esc(c.title)}">${esc(c.text)}</span>`).join('');
   div.innerHTML = `<div class="popup-name">${esc(p.name)}</div>
-    <div class="muted">${esc(p.phase_group)} · ${esc(LEVELS[p.ofsted_level || 0].label)}</div>
+    <div class="muted">${about.map(esc).join(' · ')}</div>
+    <div class="popup-chips">${ofstedChip(s, false)}${demand}</div>
+    ${home ? `<div class="muted">${esc(milesText(milesFrom(home, p)))} from home</div>` : ''}
     <div class="popup-actions">${onList ? '<span class="chip">On your list</span>' : `<button class="btn small primary" type="button">${ICONS.plus}Add to my list</button>`}</div>`;
   div.querySelector('button')?.addEventListener('click', async () => {
     map.closePopup();
@@ -431,6 +470,125 @@ function allSchoolPopup(p) {
   });
   return div;
 }
+
+// ---------------------------------------------------------------------------
+// Finding schools: filters for the "every London school" layer (discover.js)
+
+const findBox = $('#find');
+const filtered = () => Boolean(prefs.showAll && state.allSchools && activeCount(prefs.find, commute?.home()));
+
+$('#find-form').innerHTML = `
+  <div class="find-phases" role="group" aria-label="Phase">
+    ${PHASE_OPTIONS.map((phase) => `<button type="button" class="toggle" data-phase="${esc(phase)}" aria-pressed="false">${esc(phase)}</button>`).join('')}
+  </div>
+  <div class="controls">
+    ${SELECTS.map(([key, label, choices]) => `<label class="control">${label} <select data-find="${key}">${options(choices, '')}</select></label>`).join('')}
+  </div>`;
+
+/** The filters, what they let through and (with a home pin) the nearest of those. */
+function renderFind() {
+  const f = prefs.find;
+  const home = commute?.home() || null;
+  for (const b of findBox.querySelectorAll('[data-phase]')) b.setAttribute('aria-pressed', f.phases.includes(b.dataset.phase));
+  for (const select of findBox.querySelectorAll('[data-find]')) select.value = f[select.dataset.find];
+  const within = findBox.querySelector('[data-find="within"]');
+  within.disabled = !home;
+  within.title = home ? '' : 'Pin your home first';
+
+  const summary = $('#find-count');
+  const results = $('#find-results');
+  if (!prefs.showAll || !state.allSchools) {
+    summary.innerHTML = state.ready ? `<span class="muted">The schools are not on the map.</span><button class="btn small" type="button" data-find-act="show">${ICONS.map}Show them</button>` : '';
+    results.innerHTML = '';
+    return;
+  }
+  const active = activeCount(f, home);
+  summary.innerHTML = `<span><strong>${num(state.allShown.length)}</strong> of ${num(state.allSchools.length)} schools${active ? ' match' : ''}</span>
+    ${active ? `<button class="btn small" type="button" data-find-act="clear">${ICONS.cross}Clear filters</button>` : ''}`;
+  if (!home) {
+    results.innerHTML = `<p class="note"><button class="linkish" type="button" data-find-act="home">Pin your home</button> to filter by distance and to list the nearest schools here.</p>`;
+    return;
+  }
+  const onList = new Set(state.schools.map((s) => s.urn));
+  const rows = nearest(state.allShown, home).map(({ point: p, miles }) => `<li data-urn="${p.urn}">
+      <span class="swatch" style="background:${colourFor(p)}"></span>
+      <button type="button" class="linkish find-name" title="Show on the map">${esc(p.name)}</button>
+      ${onList.has(p.urn) ? '<span class="chip">On your list</span>' : `<button class="icon-btn outlined" type="button" data-add title="Add to my list" aria-label="Add ${esc(p.name)} to my list">${ICONS.plus}</button>`}
+      <span class="muted small">${esc(p.phase_group)} · ${esc(milesText(miles))}</span>
+    </li>`);
+  results.innerHTML = rows.length ? `<h4>Nearest to home</h4><ol>${rows.join('')}</ol>` : '<p class="note">No school matches all of that. Try one filter fewer.</p>';
+}
+
+/** The filters or the home pin changed. */
+function applyFind() {
+  if (state.allSchools) paintAllSchools();
+  else renderFind();
+  renderLegend();
+}
+
+function findChanged() {
+  savePrefs();
+  if (prefs.showAll) applyFind();
+  else setLayer('showAll', true); // filtering dots nobody can see would look broken
+}
+
+/** Show the whole of "within a mile of home" on the map. */
+function fitReach() {
+  const home = commute.home();
+  if (!home || !prefs.find.within) return;
+  const across = Number(prefs.find.within) * METRES_PER_MILE * 2;
+  map.fitBounds(L.latLng(home.lat, home.lng).toBounds(across), { padding: [30, 30] });
+}
+
+/** Centre the map on one of the dots and open its popup. */
+function showOnMap(urn) {
+  const dot = allMarkers.get(urn);
+  if (!dot) return;
+  map.setView(dot.getLatLng(), Math.max(map.getZoom(), 15));
+  dot.openPopup();
+  if (NARROW.matches) $('#map').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+findBox.addEventListener('click', (e) => {
+  const phase = e.target.closest('[data-phase]')?.dataset.phase;
+  if (phase) {
+    const on = new Set(prefs.find.phases);
+    if (!on.delete(phase)) on.add(phase);
+    prefs.find.phases = PHASE_OPTIONS.filter((x) => on.has(x));
+    findChanged();
+    return;
+  }
+  const act = e.target.closest('[data-find-act]')?.dataset.findAct;
+  if (act === 'clear') {
+    prefs.find = cleanFilters(null);
+    findChanged();
+  } else if (act === 'show') {
+    setLayer('showAll', true);
+  } else if (act === 'home') {
+    commute.askForPlaces();
+  }
+  const urn = Number(e.target.closest('[data-urn]')?.dataset.urn);
+  if (!urn) return;
+  if (e.target.closest('[data-add]')) addSchool(urn, { stay: true });
+  else if (e.target.closest('.find-name')) showOnMap(urn);
+});
+findBox.addEventListener('change', (e) => {
+  const key = e.target.dataset.find;
+  if (!key) return;
+  prefs.find[key] = e.target.value;
+  findChanged();
+  if (key === 'within') fitReach();
+});
+// Opening the panel puts the schools on the map: that is what it is for.
+findBox.addEventListener('toggle', () => {
+  if (findBox.open && !prefs.showAll) setLayer('showAll', true);
+  else renderFind();
+});
+$('#browse-btn').addEventListener('click', () => {
+  findBox.open = true;
+  findBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  findBox.querySelector('summary').focus({ preventScroll: true });
+});
 
 // ---------------------------------------------------------------------------
 // Sidebar: list view
@@ -923,15 +1081,16 @@ function hoverMarker(urn) {
   m?.openTooltip();
 }
 
-async function addSchool(urn) {
+/** Add a school to the list. With `stay`, the page and the map are left where they are. */
+async function addSchool(urn, { stay = false } = {}) {
   try {
     const { added, school } = db.add(urn);
     await loadSchools();
     if (state.selected) showList();
     const card = document.querySelector(`.card[data-urn="${urn}"]`);
-    card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!stay) card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     card?.classList.add('flash');
-    if (school.lat != null) map.panTo([school.lat, school.lng]);
+    if (!stay && school.lat != null) map.panTo([school.lat, school.lng]);
     toast(added ? `Added ${school.name}` : `${school.name} is already on your list`);
   } catch (e) {
     toast(`Could not add school: ${e.message}`);
@@ -1831,6 +1990,7 @@ commute = createCommute({
   schools: () => state.schools,
   selected: () => state.schools.find((s) => s.urn === state.selected),
   onRanking: () => renderList(),
+  onPlaces: () => applyFind(),
 });
 renderLegend();
 renderList();

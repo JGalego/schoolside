@@ -221,6 +221,29 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .import[open] summary { margin-bottom: 4px; }
 .import textarea { margin-bottom: 8px; font-size: 13px; }
 .import-results { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+
+/* Find schools on the map: filters for the "every London school" layer, and the nearest matches. */
+.find { margin-top: 8px; }
+.find-phases { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.find .control { flex: 1 1 128px; min-width: 0; }
+.find .control select { width: 100%; }
+.find select:disabled { background: var(--line-2); color: var(--muted); cursor: not-allowed; }
+.find-count { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-top: 14px; font-size: 13px; }
+.find-count:empty { display: none; }
+.find-results h4 { margin: 12px 0 2px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.find-results ol { list-style: none; margin: 0; padding: 0; }
+.find-results li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 9px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-2); }
+.find-results li:first-child { border-top: 0; }
+.find-results li > .icon-btn, .find-results li > .chip { grid-column: 3; grid-row: 1 / span 2; }
+.find-results li > .small { grid-column: 2; }
+.find-results .icon-btn.outlined { padding: 5px; }
+.find-results .icon-btn .icon { width: 16px; height: 16px; }
+.find-name { font-weight: 600; color: var(--ink); line-height: 1.3; }
+.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent-hover); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 2px; }
+.linkish:hover { text-decoration-color: currentColor; }
+.find-name.linkish { color: var(--ink); }
+.note .linkish { font-weight: 600; }
+.empty-action { margin-top: 12px !important; }
 .ir { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 .ir-line { display: flex; gap: 8px; align-items: baseline; }
 .ir-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; flex: none; }
@@ -365,6 +388,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .leaflet-popup-content { margin: 12px 14px; font-size: 13px; line-height: 1.4; }
 .leaflet-popup-content-wrapper { border-radius: 10px; }
 .popup-name { font-weight: 650; font-size: 14px; margin-bottom: 2px; }
+.popup-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; }
 .popup-actions { margin-top: 8px; display: flex; gap: 6px; }
 .popup-actions .btn { white-space: nowrap; }
 
@@ -394,6 +418,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .key-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .key-title h5 { margin: 0; }
 .key .seg-btn { padding: 2px 9px; font-size: 11.5px; font-family: var(--font); }
+.key-note { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
 .key .li, .leaflet-tooltip .li { display: flex; align-items: center; gap: 7px; }
 .ramp { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
 .ramp i { height: 8px; border-radius: 2px; }

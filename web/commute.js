@@ -20,7 +20,7 @@ export const DEFAULTS = { schoolTime: '08:30', dropMinutes: 5, commutePref: 'fas
  *   saved preferences, the schools on the list, a few helpers, and `onRanking`, called
  *   when the commute times for the list change so the cards can be drawn again.
  */
-export function createCommute({ map, prefs, savePrefs, schools, selected, esc, toast, onRanking }) {
+export function createCommute({ map, prefs, savePrefs, schools, selected, esc, toast, onRanking, onPlaces = () => {} }) {
   const places = new Places();
   const client = new JourneyClient();
   const layer = L.layerGroup().addTo(map);
@@ -32,6 +32,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
   const pins = {};
   let date = nextWeekday();
   let picking = null; // 'home' or 'work' while waiting for a click on the map
+  let asked = false; // the page sent the user here to pin a place, so the panel stays even with no schools
   let plan = null; // { urn, status, data, error, pick: { toSchool, toWork } }
   let ranking = null; // { status, rows, done, total }
   let generation = 0; // bumped when places or settings change, to drop late answers
@@ -79,6 +80,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     places.set(kind, place);
     drawPin(kind);
     changed();
+    onPlaces();
   }
 
   /** Places or settings changed: old journeys no longer apply. */
@@ -268,8 +270,9 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
   }
 
   function renderPanel() {
-    // Nothing to commute past until there is a school (or a pin that needs somewhere to be cleared).
-    box.hidden = !schools().length && !KINDS.some((k) => places.get(k));
+    // Nothing to commute past until there is a school (or a pin that needs somewhere to be
+    // cleared), unless the page has asked for a place.
+    box.hidden = !asked && !schools().length && !KINDS.some((k) => places.get(k));
     for (const kind of KINDS) {
       const p = places.get(kind);
       const row = box.querySelector(`.place[data-kind="${kind}"]`);
@@ -465,9 +468,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     if (act === 'plan') return void planFor(selected());
     if (act === 'places') {
       $('#detail-view [data-action="back"]').click();
-      box.querySelector(':scope > details').open = true;
-      box.scrollIntoView({ block: 'start' });
-      box.querySelector(`#place-${places.get('home') ? 'work' : 'home'}`).focus();
+      api.askForPlaces();
       return;
     }
     const option = e.target.closest('.option');
@@ -483,7 +484,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
   for (const kind of KINDS) drawPin(kind);
   renderPanel();
 
-  return {
+  const api = {
     /** The open school's page was just built. */
     opened() {
       renderSection();
@@ -503,6 +504,16 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     },
     /** Whether home and work are both set. */
     ready: () => places.complete(),
+    /** The home pin, `{ name, lat, lng }`, or null. */
+    home: () => places.get('home'),
+    /** Open the panel with the home and work boxes, ready to type in the first one that is empty. */
+    askForPlaces() {
+      asked = true;
+      box.hidden = false;
+      box.querySelector(':scope > details').open = true;
+      box.scrollIntoView({ block: 'start' });
+      box.querySelector(`#place-${places.get('home') ? 'work' : 'home'}`).focus();
+    },
     /** `[school, index]` pairs, quickest commute first once the whole list has been ranked. */
     order(pairs) {
       return ranking?.status === 'ready' ? quickestFirst(pairs, ranking.rows, (pair) => pair[0].urn) : pairs;
@@ -526,4 +537,5 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     },
     picking: () => Boolean(picking),
   };
+  return api;
 }

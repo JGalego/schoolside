@@ -31,6 +31,7 @@ A static web app for house-hunting around London schools. There is no server: it
 7. **London boroughs**: an optional map layer with borough boundaries and names. Click a borough for its school counts and admissions links, or to filter your list to it.
 8. **Tube map**: an optional layer with the Underground, DLR, Elizabeth line and London Overground in their TfL colours. Hover or tap a station to see its lines.
 9. **Commute**: pin your home and workplace (search by name, address or postcode, or click the map), and plan **home → school → work** on foot and by bus, Tube and other TfL rail (National Rail optional). You arrive at school by the time it starts and leave after the drop-off. Each half lists alternatives (best times, fewest changes, least walking, bus only, on foot) that you can switch between on the map, with the door-to-door time and how much going by the school adds. One button works out that time for every school on your list, writes it on each school's card and puts the quickest first.
+10. **Find schools you have not heard of**: *Find schools on the map* turns every open school in London into a dot and narrows them down by phase, Ofsted outcome, funding (state or independent), faith, girls or boys, and distance from your home pin. With a home pinned it also lists the nearest matches. Click a dot or a name for the school's Ofsted outcome, how sought-after it is and how far it is, and add it to your list from there.
 
 **Feedback** (top right) takes a fault, wrong information, an idea, a question or some love, with questions to suit each, and files it as an issue in this repository. Visitors use their own GitHub account, or send it anonymously once the small [relay](worker/README.md) is deployed. The GitHub icon beside it leads to the code.
 
@@ -90,7 +91,7 @@ Then open <http://127.0.0.1:8642>. Set `PORT=...` to use another port. The first
 | `just build` | Download the open data and write `web/data/` and `web/api/` |
 | `just refresh` | The same, ignoring cached downloads |
 | `just test` | Run the Python and JavaScript tests |
-| `just smoke` | Walk through the site in a real browser (search, paste a list, layers, a school's page, commute, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
+| `just smoke` | Walk through the site in a real browser (search, paste a list, layers, a school's page, finding schools with filters, commute, share link, feedback, a phone-sized screen) with the outside services faked. Needs Chrome, or `playwright install chromium` |
 | `just boroughs` | Rebuild the borough boundaries file (only needed if ONS changes the boundaries) |
 | `just demo` | Re-record `docs/demo.gif` (and a local `docs/demo.mp4`, which is git-ignored). Needs ffmpeg, Chrome and an internet connection |
 | `just export-shortlist` | Print the list saved by the earlier server version, ready to paste into the app |
@@ -157,6 +158,7 @@ Contains public sector information licensed under the Open Government Licence v3
   - `commute.js`: the home and work pins and the commute panel; `journey.js`: planning with TfL; `places.js`: place search and saving the two places.
   - `share.js`: building and reading share links.
   - `demand.js`: the wording for a school's application figures.
+  - `discover.js`: the filters for finding schools on the map.
   - `feedback.js`: the feedback form, which fills in a GitHub issue (its templates are in `.github/ISSUE_TEMPLATE/`, and give each kind its label).
   - `profiles.js`: links to the DfE school profiles service and its comparison page.
   - `boroughs.geojson`: borough boundaries and label points.

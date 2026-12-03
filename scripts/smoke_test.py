@@ -225,6 +225,42 @@ def first_visit(walk: Walk) -> None:
     page.context.close()
 
 
+def discover(walk: Walk) -> None:
+    print("Finding schools")
+    counts = "(document.querySelector('#find-count').textContent.match(/([\\d,]+) of ([\\d,]+) schools/) || []).slice(1).map(n => Number(n.replace(/,/g, '')))"
+    page = walk.open()
+    page.click("#browse-btn")
+    page.wait_for_function(f"{counts}.length === 2")
+    shown, total = page.evaluate(counts)
+    walk.ok(f"browsing puts every London school on the map ({total})", shown == total > 2500 and page.inner_text("#layers-count") == "1")
+    walk.ok("the distance filter waits for a home pin", page.is_disabled("[data-find='within']"))
+    page.click("[data-phase='Secondary']")
+    page.select_option("[data-find='gender']", "Girls")
+    page.wait_for_selector("[data-find-act='clear']")
+    shown, total = page.evaluate(counts)
+    walk.ok(f"filters narrow them down ({shown} secondary schools for girls)", 0 < shown < 200)
+    walk.ok("the key says the map is filtered", page.locator(".key-note").count() == 1)
+    page.click("[data-find-act='clear']")
+    page.wait_for_selector("[data-find-act='clear']", state="detached")
+    shown, total = page.evaluate(counts)
+    walk.ok("clearing the filters brings them all back", shown == total and page.locator(".key-note").count() == 0)
+    page.context.close()
+
+    page = walk.open(places=True)
+    page.click("#find summary")
+    page.select_option("[data-find='within']", "2")
+    page.wait_for_selector("#find-results li")
+    rows = page.locator("#find-results li").count()
+    walk.ok(f"with a home pin the nearest schools are listed ({rows})", 1 <= rows <= 8)
+    page.click("#find-results [data-add] >> nth=0")
+    page.wait_for_selector(".card")
+    walk.ok("one click adds a school from that list", page.locator("#find-results li .chip").count() == 1)
+    page.click("#find-results .find-name >> nth=1")
+    page.wait_for_selector(".leaflet-popup .popup-name")
+    walk.ok("a name in the list opens that school on the map", page.locator(".leaflet-popup .btn").count() == 1)
+    page.context.close()
+
+
 def commute(walk: Walk) -> None:
     print("The commute")
     page = walk.open(places=True)
@@ -256,6 +292,11 @@ def phone(walk: Walk) -> None:
     print("A phone")
     page = walk.open(width=390, height=800, places=True)
     walk.add_list(page, 3)
+    page.click("#find summary")
+    page.wait_for_selector("#find-results li")
+    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    walk.ok(f"the school finder fits the screen (overflow {overflow}px)", overflow <= 0)
+    page.click("#find summary")
     page.click(".card >> nth=0")
     page.wait_for_selector("#detail-view:not([hidden]) [data-section='homes']")
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
@@ -276,7 +317,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (first_visit, commute, shared_link, phone):
+        for part in (first_visit, discover, commute, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

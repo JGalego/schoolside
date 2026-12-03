@@ -70,7 +70,7 @@ test('map points leave out schools with no location', () => {
   p.schools[0].lng = null;
   const pts = new SchoolData(p, new Shortlist(memoryStorage())).mapPoints();
   assert.equal(pts.length, 6);
-  assert.ok(pts.every((x) => ['urn', 'name', 'la', 'lat', 'lng', 'phase_group', 'ofsted_level'].every((k) => k in x)));
+  assert.ok(pts.every((x) => ['urn', 'name', 'la', 'lat', 'lng', 'phase_group', 'type_group', 'religion', 'gender', 'ofsted_level'].every((k) => k in x)));
   assert.equal(pts.find((x) => x.urn === 100006).ofsted_level, 5);
 });
 

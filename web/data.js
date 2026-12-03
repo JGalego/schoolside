@@ -123,6 +123,9 @@ export class SchoolData {
         lat: s.lat,
         lng: s.lng,
         phase_group: s.phase_group,
+        type_group: s.type_group,
+        religion: s.religion,
+        gender: s.gender,
         ofsted_level: s.ofsted?.level ?? null,
       });
     }
