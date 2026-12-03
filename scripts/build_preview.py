@@ -1,7 +1,8 @@
 """Draw web/preview.png, the 1200 × 630 picture that link previews show.
 
-It is made of the app's own mark and words over London's boroughs (web/boroughs.geojson,
-ONS) in quiet colours, with a home pin and school pins and dots in the Ofsted colours.
+It is the name, with the app's mark standing in for its S, over London's boroughs
+(web/boroughs.geojson, ONS) in quiet colours, with a home pin and school pins and dots in the
+Ofsted colours.
 
 Usage: just preview
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -93,25 +95,35 @@ def outlines() -> str:
     return f'<g stroke="#8fb4e4" stroke-width="1.4" stroke-linejoin="round">{"".join(paths)}</g>{"".join(dots)}{pins}{home}'
 
 
+def letter_s() -> str:
+    """The mark's route from home to school without its tile, cropped to its ink and drawn
+    heavier, to stand in the name as the S."""
+    route = re.search(r'<path d="([^"]+)"', (WEB / "favicon.svg").read_text(encoding="utf-8")).group(1)
+    return (
+        '<svg viewBox="5.4 4.4 21 22.6" aria-label="S">'
+        f'<path d="{route}" fill="none" stroke="#9fc2ee" stroke-width="3.9" stroke-linecap="round"/>'
+        '<circle cx="21.5" cy="9.2" r="3.5" fill="#1f3a5f" stroke="#fff" stroke-width="2.4"/>'
+        '<circle cx="10.5" cy="22.8" r="4" fill="#f2b84b"/></svg>'
+    )
+
+
 def page() -> str:
-    mark = (WEB / "favicon.svg").read_text(encoding="utf-8")
-    mark = mark[mark.index("<svg") :].replace("<svg", '<svg width="104" height="104"', 1)
     return f"""<!doctype html><meta charset="utf-8">
 <style>
   body {{ margin: 0; width: {WIDTH}px; height: {HEIGHT}px; overflow: hidden; background: #1f3a5f; color: #fff; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }}
   svg.map {{ position: absolute; inset: 0; }}
   .shade {{ position: absolute; inset: 0; background: linear-gradient(90deg, #1f3a5f 40%, rgba(31, 58, 95, .75) 50%, rgba(31, 58, 95, 0) 62%); }}
   .credit {{ position: absolute; right: 22px; bottom: 14px; font-size: 14px; color: #8fabd0; }}
-  .words {{ position: absolute; left: 76px; top: 128px; width: 700px; }}
-  .words svg {{ display: block; border-radius: 24px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .18); }}
-  h1 {{ margin: 30px 0 8px; font-size: 84px; line-height: 1; letter-spacing: -.02em; }}
+  .words {{ position: absolute; left: 76px; top: 188px; width: 700px; }}
+  h1 {{ display: flex; align-items: baseline; margin: 0 0 8px; font-size: 84px; line-height: 1; letter-spacing: -.02em; }}
+  h1 svg {{ position: relative; top: .06em; height: .85em; margin-right: .035em; }}
   p {{ margin: 0; white-space: nowrap; font-size: 29px; line-height: 1.35; color: #cfdef2; }}
   p + p {{ margin-top: 26px; font-size: 22px; color: #9fc2ee; }}
 </style>
 <svg class="map" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">{outlines()}</svg>
 <div class="shade"></div>
 <div class="credit">Boundaries: ONS · Contains OS data © Crown copyright and database right</div>
-<div class="words">{mark}<h1>Schoolside</h1><p>The right school, right up your street.</p><p>London schools · Ofsted · results · commute · homes</p></div>
+<div class="words"><h1>{letter_s()}<span>choolside</span></h1><p>The right school, right up your street.</p><p>London schools · Ofsted · results · commute · homes</p></div>
 """
 
 
