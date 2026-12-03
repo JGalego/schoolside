@@ -84,6 +84,7 @@ Open <http://127.0.0.1:8642/map/>. If generated data is missing, `just run` buil
 | `just preview` | Regenerate `web/preview.png` for link previews |
 | `just test` | Run the Python and JavaScript tests |
 | `just smoke` | Run browser smoke tests with external services mocked |
+| `just freshness` | Check that the live site's data are current |
 | `just boroughs`, `just census`, `just tube` | Rebuild borough boundaries, Census figures or the Tube layer |
 | `just demo` | Re-record `docs/demo.gif` and the untracked `docs/demo.mp4`; requires ffmpeg, Chrome and internet access |
 | `just export-shortlist` | Print the old server's shortlist for importing into the app |
@@ -97,7 +98,7 @@ Configuration: `HOST` (default `127.0.0.1`), `PORT` (`8642`), `HOME_SCHOOL_DATA_
 
 The site is a Cloudflare Worker with no code of its own: [`wrangler.jsonc`](wrangler.jsonc) serves the built `web/` folder at `schoolside.co.uk`, and [`web/_headers`](web/_headers) lets any site fetch the API. A working copy is kept at `https://schoolside.jgalego.workers.dev`, out of search results.
 
-[The deploy workflow](.github/workflows/deploy.yml) tests and builds on pushes to `main` and every Monday. Pushes limited to Markdown and `docs/` are ignored. After the smoke test, [`scripts/site_changed.py`](scripts/site_changed.py) skips deployment if the build matches the live site, ignoring build timestamps and comparing the API by content hash. An unreachable site or a manual run deploys after the checks pass. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (from the "Edit Cloudflare Workers" token template, with the site's zone) and `CLOUDFLARE_ACCOUNT_ID`.
+[The deploy workflow](.github/workflows/deploy.yml) tests and builds on pushes to `main` and every Monday. Pushes limited to Markdown and `docs/` are ignored. After the smoke test, [`scripts/site_changed.py`](scripts/site_changed.py) skips deployment if the build matches the live site, ignoring build timestamps and comparing the API by content hash. An unreachable site or a manual run deploys after the checks pass. After every run, [`scripts/check_freshness.py`](scripts/check_freshness.py) reads the live API index and fails the run if a source is older than its publishing calendar allows, a figure is missing or the build recorded a warning. The workflow needs two repository secrets: `CLOUDFLARE_API_TOKEN` (from the "Edit Cloudflare Workers" token template, with the site's zone) and `CLOUDFLARE_ACCOUNT_ID`.
 
 The build uses `SITE_URL` from the workflow for the generated pages, sitemap and link previews. For a fork, change it, the Worker's name and route in `wrangler.jsonc`, and the canonical and Open Graph URLs in [`web/index.html`](web/index.html) and [`web/map/index.html`](web/map/index.html). Submit the deployed `sitemap.xml` in [Google Search Console](https://search.google.com/search-console) to help search engines find school pages.
 

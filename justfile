@@ -31,6 +31,10 @@ clean-cache:
     rm -f data/london_schools.json data/ofsted_london.json data/rents_london.json
     rm -rf data/raw web/data web/api web/school web/sitemap.xml
 
+# Check that the data on the live site are current (pass another address to check that instead)
+freshness url="https://schoolside.co.uk":
+    uv run python scripts/check_freshness.py {{url}}
+
 # Walk through the site in a real browser, with the outside services faked (needs Chrome or `playwright install chromium`)
 smoke: _data
     uv run --with playwright python scripts/smoke_test.py
