@@ -257,9 +257,10 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .ir.resolved { opacity: .65; }
 
 /* --- list --- */
-.list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .list-actions { display: flex; gap: 6px; }
-.list-head h2 { font-size: 15px; }
+.list-actions .btn { white-space: nowrap; }
+.list-head h2 { font-size: 15px; white-space: nowrap; }
 .count { color: var(--muted); font-weight: 500; }
 .share-banner { margin: 14px 18px 0; padding: 14px 16px; border-radius: 12px; background: var(--accent-soft); border: 1px solid #cfdcec; }
 .share-banner h2 { font-size: 14px; margin: 0 0 4px; }
@@ -533,6 +534,19 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
   .side td.c-note::before { margin-bottom: 3px; }
 }
 
+/* --- the report's options --- */
+.report-dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 14px; box-shadow: var(--shadow-lg); color: var(--ink); background: var(--bg); }
+.report-dialog::backdrop { background: rgba(16, 24, 40, .45); }
+.report-dialog form { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; }
+.rp-option { display: flex; align-items: flex-start; gap: 9px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.rp-option[hidden] { display: none; }
+.rp-option input { margin-top: 3px; flex: none; }
+.rp-option .muted { display: block; font-weight: 400; font-size: 12.5px; }
+.rp-working { display: flex; flex-direction: column; gap: 4px; }
+.rp-working[hidden] { display: none; }
+.rp-working progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.report-dialog .fb-actions { margin-top: 4px; }
+
 /* --- printing: only what printPage() put in #print-root reaches the paper --- */
 .print-root { display: none; }
 @page { margin: 14mm 12mm; }
@@ -554,5 +568,60 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
   .print-root .side .grip, .print-root .side .moves, .print-root .side textarea { display: none; }
   .print-root .side .print-note { display: block; }
   .print-root .linkish { color: #000; font-weight: 650; }
-  .print-root .chip, .print-root .pin-num { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-root .chip, .print-root .pin-num, .print-root .overview, .print-root .rp i, .print-root .rp b { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  /* The report: a cover (map and table), a page for each school, then the sources. */
+  body.printing .print-root.report { font-size: 9.5pt; line-height: 1.4; }
+  .rp-brand { display: flex; align-items: center; gap: 5pt; font-size: 9pt; font-weight: 700; letter-spacing: .02em; color: #444; }
+  .rp h1 { margin: 4pt 0 2pt; font-size: 19pt; line-height: 1.15; }
+  .rp-sub { margin: 0 0 9pt; color: #444; }
+  .rp-map { margin: 0 0 10pt; }
+  .rp-map .overview { display: block; width: 100%; height: auto; border: .5pt solid #bbb; border-radius: 4pt; background: #fbfbf9; }
+  .rp-map figcaption { display: flex; flex-wrap: wrap; gap: 3pt 12pt; margin-top: 4pt; font-size: 8.5pt; color: #444; }
+  .rp-map figcaption span { display: inline-flex; align-items: center; gap: 4pt; }
+  .rp-map figcaption i { width: 8pt; height: 8pt; border-radius: 50%; }
+  .rp-map figcaption b { display: grid; place-items: center; width: 10pt; height: 10pt; border-radius: 2pt; font-size: 6.5pt; color: #fff; background: #1f2937; }
+  .ov-boroughs path { fill: #fff; stroke: #b9bcb4; stroke-linejoin: round; }
+  .ov-name { fill: #7d8078; stroke: #fff; paint-order: stroke; stroke-linejoin: round; text-anchor: middle; dominant-baseline: middle; font-weight: 600; letter-spacing: .02em; }
+  .ov-dot { stroke: #fff; }
+  .ov-place { fill: #1f2937; stroke: #fff; }
+  .ov-num { fill: #fff; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+  .ov-scale path { stroke: #555; fill: none; }
+  .ov-scale text { fill: #555; dominant-baseline: middle; }
+  .print-root.report .side { width: 100%; font-size: 8.5pt; }
+  .print-root.report .side th { padding: 3pt 4pt; font-size: 8pt; }
+  .print-root.report .side td { padding: 3.5pt 4pt; }
+  .print-root.report .side td[data-label] .small { white-space: normal; } /* the figure and the commute's times stay on one line each */
+  .print-root.report .side td[data-label='Commute'] .small { white-space: nowrap; }
+  .print-root.report .side .c-name { min-width: 0; }
+  .print-root.report .side .chip { padding: 1pt 5pt; font-size: 8pt; }
+  .print-root.report .side th span { font-size: 7.5pt; }
+  .print-root.report .side .small { font-size: 7.5pt; }
+  .print-root.report .side .pin-num, .rp-school .pin-num { box-shadow: none; }
+  .print-root.report .side .pin-num { width: 16pt; height: 16pt; font-size: 8pt; border: 0; }
+  .rp-school { break-before: page; }
+  .rp-school .detail-title { margin-top: 0; }
+  .rp-school .detail-title h2 { font-size: 16pt; }
+  .rp-school .facts { font-size: 9.5pt; color: #222; }
+  .rp-school .facts.muted { font-size: 9pt; color: #555; }
+  .rp-cols { columns: 2; column-gap: 18pt; margin-top: 8pt; }
+  .rp-block { margin-top: 9pt; padding-top: 6pt; border-top: 1pt solid #000; break-inside: avoid; }
+  .rp-block.rp-long { break-inside: auto; } /* several inspections can outgrow a column */
+  .rp-long > * { break-inside: avoid; }
+  .rp-cols > .rp-block:first-child { margin-top: 0; }
+  .rp-block h3 { margin: 0 0 4pt; font-size: 10.5pt; break-after: avoid; }
+  .rp-block h4 { margin: 7pt 0 2pt; font-size: 9.5pt; }
+  .rp-block p { margin: 3pt 0 0; }
+  .rp-block .note, .rp-block .muted, .rp-block .small { font-size: 8.5pt; color: #444; }
+  .rp-block .grades, .rp-block .points, .rp-block .stats { font-size: 9pt; }
+  .rp-block .stat { break-inside: avoid; }
+  .rp-block a { color: inherit; text-decoration: none; }
+  .rp-block .btn, .rp-block .portals, .rp-block .logo, .rp-block button { display: none; }
+  .rp-note { white-space: pre-wrap; }
+  .rp-links { display: flex; flex-wrap: wrap; gap: 2pt 14pt; margin-top: 10pt; padding-top: 5pt; border-top: .5pt solid #bbb; font-size: 8pt; color: #444; overflow-wrap: anywhere; }
+  .rp-sources { break-before: page; font-size: 9pt; }
+  .rp-sources h2 { margin: 0 0 6pt; font-size: 13pt; }
+  .rp-sources ul { margin: 6pt 0; padding-left: 14pt; }
+  .rp-sources li { margin-top: 3pt; }
+  .rp-sources a { color: inherit; text-decoration: none; }
 }

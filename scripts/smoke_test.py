@@ -318,6 +318,42 @@ def side_by_side(walk: Walk) -> None:
     page.context.close()
 
 
+def report(walk: Walk) -> None:
+    print("The report")
+    page = walk.open(places=True)
+    walk.add_list(page, 3)
+    # "void": Playwright calls a function that an expression evaluates to, and this one is for later.
+    page.evaluate(
+        """void (window.print = () => {
+            const root = document.querySelector('#print-root');
+            window.printed = {
+                text: root.textContent,
+                schools: root.querySelectorAll('.rp-school').length,
+                dots: root.querySelectorAll('.overview .ov-dot').length,
+                places: root.querySelectorAll('.overview .ov-place').length,
+            };
+        })"""
+    )
+    page.click("#report-btn")
+    page.wait_for_selector("#report[open]")
+    walk.ok("home and work are left out unless asked for", not page.is_checked("#rp-places"))
+    page.click("#rp-go")
+    page.wait_for_function("window.printed")
+    made = page.evaluate("window.printed")
+    walk.ok("the report has a map, the table and a page for each school", (made["dots"], made["schools"]) == (3, 3) and "side by side" in made["text"])
+    walk.ok("it looked up the homes sold near each school", made["text"].count("median across") == 3)
+    walk.ok("it keeps home, work and the commutes out", made["places"] == 0 and "by way of the school" not in made["text"])
+    page.evaluate("window.dispatchEvent(new Event('afterprint')); window.printed = null")
+    page.click("#report-btn")
+    page.check("#rp-places")
+    page.click("#rp-go")
+    page.wait_for_function("window.printed")
+    made = page.evaluate("window.printed")
+    walk.ok("ticked, it shows both pins and every commute", made["places"] == 2 and made["text"].count("by way of the school") == 3)
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    page.context.close()
+
+
 def shared_link(walk: Walk) -> None:
     print("A shared link")
     page = walk.open(path="#schools=137005,100054")
@@ -358,7 +394,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (first_visit, discover, commute, side_by_side, shared_link, phone):
+        for part in (first_visit, discover, commute, side_by_side, report, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

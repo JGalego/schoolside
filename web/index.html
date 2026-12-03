@@ -70,6 +70,7 @@
             <h2>Your schools <span id="count" class="count"></span></h2>
             <div class="list-actions">
               <button type="button" id="table-btn" class="btn small" data-icon="table" aria-haspopup="dialog" title="Your schools side by side: rank them, add notes, print" hidden>Side by side</button>
+              <button type="button" id="report-btn" class="btn small" data-icon="report" aria-haspopup="dialog" title="Print a report, or save it as a PDF" hidden><span>Report</span></button>
               <button type="button" id="share-btn" class="btn small" data-icon="share" title="Copy a link to this list of schools" hidden>Share</button>
             </div>
           </div>
@@ -124,6 +125,28 @@
     <div id="table-tools" class="td-tools"></div>
     <div id="table-body" class="td-scroll"></div>
     <p id="table-foot" class="td-foot"></p>
+  </dialog>
+
+  <dialog id="report" class="report-dialog" aria-labelledby="report-heading">
+    <form method="dialog" novalidate>
+      <div class="td-head">
+        <h2 id="report-heading">Print a report</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 4.2 10 8.9l4.7-4.7 1.1 1.1L11.1 10l4.7 4.7-1.1 1.1L10 11.1l-4.7 4.7-1.1-1.1L8.9 10 4.2 5.3z"/></svg></button>
+      </div>
+      <p id="rp-intro" class="td-intro"></p>
+      <label class="rp-option"><input type="checkbox" id="rp-sold"> <span>Homes sold near each school <span class="muted">looked up now, a few seconds a school</span></span></label>
+      <label class="rp-option" id="rp-places-row"><input type="checkbox" id="rp-places"> <span>My home and work, with the commutes <span class="muted">leave out if you will pass the report on</span></span></label>
+      <label class="rp-option" id="rp-notes-row"><input type="checkbox" id="rp-notes"> <span>My notes</span></label>
+      <div id="rp-working" class="rp-working" hidden>
+        <progress id="rp-progress" max="1" value="0"></progress>
+        <span id="rp-status" class="muted small" role="status"></span>
+      </div>
+      <p class="note">It opens your browser's print window: choose a printer, or "Save as PDF".</p>
+      <div class="fb-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="button" id="rp-go" class="btn primary" data-icon="print"><span>Make the report</span></button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="feedback" class="feedback" aria-labelledby="fb-heading">

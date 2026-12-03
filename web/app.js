@@ -6,6 +6,8 @@ import { demandChips, demandDetail, demandGist } from './demand.js';
 import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
 import { ICONS } from './icons.js';
+import { clock } from './journey.js';
+import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { Notes } from './store.js';
@@ -95,6 +97,7 @@ const prefs = (() => {
     colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy',
     showAll: false, showBoroughs: false, showRents: false, showTube: false, // map layers
     find: null, // which of London's schools the "every school" layer shows (discover.js)
+    reportSold: true, reportPlaces: false, reportNotes: true, // what the printed report includes
     keyOpen: null, // the map key: null means open on a wide screen, shut on a narrow one
     sections: {}, // which parts of a school's page are open, once the user has chosen
     ...COMMUTE_DEFAULTS,
@@ -748,6 +751,15 @@ function setBoroughFilter(name) {
   restyleBoroughs();
 }
 
+/** The borough outlines (ONS), fetched once. */
+async function loadBoroughs() {
+  if (state.boroughs) return state.boroughs;
+  const res = await fetch(new URL('boroughs.geojson', import.meta.url));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  state.boroughs = await res.json();
+  return state.boroughs;
+}
+
 /** Show or hide the borough layer to match the two choices that use it: boundaries and rents. */
 async function syncBoroughs() {
   if (!boroughsWanted()) {
@@ -758,11 +770,7 @@ async function syncBoroughs() {
     return;
   }
   try {
-    if (!state.boroughs) {
-      const res = await fetch(new URL('boroughs.geojson', import.meta.url));
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      state.boroughs = await res.json();
-    }
+    await loadBoroughs();
   } catch (e) {
     toast(`Could not load the borough boundaries: ${e.message}`);
     prefs.showBoroughs = false;
@@ -955,7 +963,8 @@ function renderRentPanel(s) {
 }
 
 /** How sought-after the school is, from DfE's application figures: a row of tiles for each intake. */
-function demandHtml(s) {
+/** A school's application figures. `bare` leaves off the closing explanation (the report gives it once). */
+function demandHtml(s, bare = false) {
   if (!s.demand?.length) return '';
   const blocks = s.demand.map((entry) => {
     const d = demandDetail(entry);
@@ -963,17 +972,19 @@ function demandHtml(s) {
       <div class="stats">${d.tiles.map((t) => `<div class="stat"><div class="k">${esc(t.label)}</div><div class="v">${esc(t.value)}</div>${t.sub ? `<div class="s">${esc(t.sub)}</div>` : ''}</div>`).join('')}</div>
       ${d.trend ? `<p class="note">${esc(d.trend)}</p>` : ''}`;
   });
+  if (bare) return blocks.join('');
   return `<div class="demand">${blocks.join('')}
     <p class="note">DfE figures for national offer day: the families who named the school first, the places it offered, and the share of those families who got one. They show how sought-after the school was, not your own chances: who is offered a place depends on the admission rules (such as distance, siblings or faith), and waiting lists move afterwards.</p></div>`;
 }
 
-function resultsHtml(s) {
+function resultsHtml(s, bare = false) {
   const blocks = stagesOf(s).map(([stage, figures]) => {
     const d = resultDetail(stage, figures, db.meta.results?.[stage]);
     return `<h4>${esc(d.title)}</h4>
       <div class="stats">${d.tiles.map((t) => `<div class="stat"><div class="k">${esc(t.label)}</div><div class="v">${esc(t.value)}</div><div class="s">${esc(t.sub)}</div></div>`).join('')}</div>
       ${[d.middle, d.trend, ...d.notes].filter(Boolean).map((line) => `<p class="note">${esc(line)}</p>`).join('')}`;
   });
+  if (bare) return blocks.join('');
   return `<div class="results">${blocks.join('')}
     <p class="note">Results say as much about who goes to a school as about how it teaches, and in a small year group a few pupils move the figures a lot. ${textLink(s.links.performance, 'More on DfE’s performance pages')}</p></div>`;
 }
@@ -1005,6 +1016,7 @@ function renderList() {
   $('#empty').hidden = state.schools.length > 0;
   $('#share-btn').hidden = state.schools.length === 0;
   $('#table-btn').hidden = state.schools.length < 2; // one school has nothing beside it
+  $('#report-btn').hidden = state.schools.length === 0;
   // Filtering by borough hides cards, and ranking by commute reorders them, but each school keeps
   // its number, so it still matches its map pin.
   const shown = commute.order(state.schools.map((s, i) => [s, i]).filter(([s]) => !state.boroughFilter || s.la === state.boroughFilter));
@@ -2041,17 +2053,16 @@ function openTable() {
   if (state.rents?.state !== 'ready') loadRents().then(renderTable);
 }
 
-function renderTable() {
-  if (!tableBox.open) return;
-  // Redrawing must not interrupt someone who is typing a note.
-  const typing = document.activeElement?.matches?.('#table textarea[data-note]') ? document.activeElement : null;
-  const caret = typing && { urn: typing.dataset.note, start: typing.selectionStart, end: typing.selectionEnd };
-
-  const home = commute.home();
-  const journeys = commute.ready();
+/**
+ * The side-by-side table as HTML. With `controls` its rows can be reordered and annotated;
+ * without, it is for paper. `places` says whether home and work may appear in it.
+ */
+function sideTable({ controls = true, places = true } = {}) {
+  const home = places ? commute.home() : null;
+  const journeys = places && commute.ready();
   const rows = tableRows(state.schools, {
     home,
-    trip: (urn) => commute.ranked(urn),
+    trip: (urn) => (journeys ? commute.ranked(urn) : null),
     sold: (urn) => state.salesCache.get(salesKey(urn)),
     rent: (school) => rentOf(state.rents?.boroughs?.[school.la]),
     note: (urn) => notes.get(urn),
@@ -2068,7 +2079,7 @@ function renderTable() {
     journeys ? '<th>Commute <span>home → school → work</span></th>' : '',
     `<th>Homes sold nearby <span>within ${esc(radiusLabel(prefs.radius))}, ${esc(PERIODS.find(([v]) => v === prefs.months)?.[1] || '')}</span></th>`,
     `<th>Rent <span>borough average, ${esc(bedLabel())}</span></th>`,
-    '<th class="c-note">Your notes</th>',
+    controls ? '<th class="c-note">Your notes</th>' : '',
   ].filter(Boolean);
 
   const dash = '<span class="muted">–</span>';
@@ -2076,17 +2087,20 @@ function renderTable() {
     const school = byUrn.get(r.urn);
     const failed = salesFailed.get(salesKey(r.urn));
     const cell = (label, html, cls = '') => `<td data-label="${label}"${cls ? ` class="${cls}"` : ''}><div>${html}</div></td>`;
+    const pin = `<span class="pin-num" style="--pin:${colourFor(school)}">${r.rank}</span>`;
     const cells = [
-      `<td class="c-rank"><div class="rank">
+      controls
+        ? `<td class="c-rank"><div class="rank">
         <span class="grip" draggable="true" title="Drag to reorder">${ICONS.grip}</span>
-        <span class="pin-num" style="--pin:${colourFor(school)}">${r.rank}</span>
+        ${pin}
         <span class="moves">
           <button type="button" class="icon-btn" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(r.name)} up">${ICONS.up}</button>
           <button type="button" class="icon-btn" data-move="1" ${i === rows.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(r.name)} down">${ICONS.more}</button>
         </span>
-      </div></td>`,
-      `<td class="c-name"><button type="button" class="linkish find-name" data-open title="Open this school">${esc(r.name)}</button><div class="muted small">${esc(r.about)}</div></td>`,
-      cell('Ofsted', ofstedChip(school)),
+      </div></td>`
+        : `<td class="c-rank">${pin}</td>`,
+      `<td class="c-name">${controls ? `<button type="button" class="linkish find-name" data-open title="Open this school">${esc(r.name)}</button>` : `<strong>${esc(r.name)}</strong>`}<div class="muted small">${esc(r.about)}</div></td>`,
+      cell('Ofsted', controls ? ofstedChip(school) : `${ofstedChip(school, false)}${school.ofsted?.headline_date ? `<div class="muted small">${esc(monthYear(school.ofsted.headline_date))}</div>` : ''}`),
       cell('Results', resultHeadlines(school).map((h) => `<strong>${esc(h.value)}</strong><div class="muted small">${esc(h.label)}</div>`).join('') || dash),
       cell('First choices per place', r.demand.length ? r.demand.map((c) => `<div title="${esc(c.title)}">${esc(c.text.replace(' first choices per place', ''))}</div>`).join('') : dash),
       home ? cell('From home', r.miles == null ? dash : esc(milesText(r.miles))) : '',
@@ -2104,34 +2118,47 @@ function renderTable() {
             : dash,
       ),
       cell('Rent', r.rent == null ? dash : `<strong>${esc(gbp.format(r.rent))}</strong><div class="muted small">a month, ${esc(school.la)}</div>`),
-      cell('Your notes', `${noteBox(school, 1, 'Add a note')}<div class="print-note">${esc(r.note)}</div>`, 'c-note'),
+      controls ? cell('Your notes', `${noteBox(school, 1, 'Add a note')}<div class="print-note">${esc(r.note)}</div>`, 'c-note') : '',
     ].filter(Boolean);
     const cut = i === PREFERENCES - 1 && rows.length > PREFERENCES
       ? `<tr class="cut"><td colspan="${heads.length}">One application names up to ${PREFERENCES} schools: the ones above this line.</td></tr>`
       : '';
     return `<tr data-urn="${r.urn}">${cells.join('')}</tr>${cut}`;
   });
-  $('#table-body').innerHTML = `<table class="side"><thead><tr>${heads.join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
+  return { journeys, html: `<table class="side"><thead><tr>${heads.join('')}</tr></thead><tbody>${body.join('')}</tbody></table>` };
+}
+
+/** Where the table's figures come from, in one paragraph. */
+function tableSources(journeys) {
+  const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}.` : '';
+  return `Ofsted outcomes to ${esc(db.meta.ofsted_as_at || 'n/a')}. Results: DfE; the expected standard is in reading, writing and maths at the end of primary, Attainment 8 is a GCSE points average. First choices per place: DfE, entry in September ${esc(db.meta.demand?.year ?? 'n/a')}; a school can be oversubscribed with fewer first choices than places.${when} Sold prices: HM Land Registry. Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}. Schoolside, ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}.`;
+}
+
+function renderTable() {
+  if (!tableBox.open) return;
+  // Redrawing must not interrupt someone who is typing a note.
+  const typing = document.activeElement?.matches?.('#table textarea[data-note]') ? document.activeElement : null;
+  const caret = typing && { urn: typing.dataset.note, start: typing.selectionStart, end: typing.selectionEnd };
+
+  const { html, journeys } = sideTable();
+  $('#table-body').innerHTML = html;
   for (const el of tableBox.querySelectorAll('textarea[data-note]')) fitNote(el);
 
   // What can still be filled in, and how it is going.
   const tools = [];
   const progress = commute.rankProgress();
-  const allRanked = progress?.status === 'ready' && state.schools.every((x) => commute.ranked(x.urn));
-  if (journeys && !allRanked) {
+  if (journeys && !allRanked()) {
     const busy = progress?.status === 'loading';
     tools.push(`<button type="button" class="btn small" data-tool="commute" ${busy ? 'disabled' : ''}>${ICONS.route}Work out commutes</button>
       ${busy ? `<span class="muted small" role="status">${progress.done} of ${progress.total}${progress.wait ? ` · pausing ${progress.wait}s for TfL's limit` : ''}…</span>` : ''}`);
   }
-  const unsold = state.schools.filter((x) => x.lat != null && !state.salesCache.has(salesKey(x.urn)));
-  if (salesJob || unsold.length) {
+  if (salesJob || unsold().length) {
     tools.push(`<button type="button" class="btn small" data-tool="sold" ${salesJob ? 'disabled' : ''}>${ICONS.buy}Look up sold prices</button>
       ${salesJob ? `<span class="muted small" role="status">${salesJob.done} of ${salesJob.total}…</span>` : ''}`);
   }
   if (!journeys) tools.push(`<span class="muted small">Pin your home and work under Commute to compare the journeys.</span>`);
   $('#table-tools').innerHTML = tools.join('');
-  const when = journeys ? ` Commutes: TfL Journey Planner, ${esc(commute.when())}.` : '';
-  $('#table-foot').innerHTML = `Ofsted outcomes to ${esc(db.meta.ofsted_as_at || 'n/a')}. Results: DfE; the expected standard is in reading, writing and maths at the end of primary, Attainment 8 is a GCSE points average. First choices per place: DfE, entry in September ${esc(db.meta.demand?.year ?? 'n/a')}; a school can be oversubscribed with fewer first choices than places.${when} Sold prices: HM Land Registry. Rents: ONS${state.rents?.month ? `, ${esc(monthYear(`${state.rents.month}-01`))}` : ''}. Schoolside, ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}.`;
+  $('#table-foot').innerHTML = tableSources(journeys);
 
   if (caret) {
     const again = tableBox.querySelector(`textarea[data-note="${caret.urn}"]`);
@@ -2140,9 +2167,14 @@ function renderTable() {
   }
 }
 
+/** The schools whose nearby sold prices have not been looked up (for the radius and period chosen). */
+const unsold = () => state.schools.filter((x) => x.lat != null && !state.salesCache.has(salesKey(x.urn)));
+/** Whether every school on the list has a commute worked out. */
+const allRanked = () => commute.rankProgress()?.status === 'ready' && state.schools.every((x) => commute.ranked(x.urn));
+
 /** Sold prices for every school that does not have them yet, one school at a time. */
-async function loadAllSales() {
-  const todo = state.schools.filter((x) => x.lat != null && !state.salesCache.has(salesKey(x.urn)));
+async function loadAllSales(onProgress = () => {}) {
+  const todo = unsold();
   const job = (salesJob = { done: 0, total: todo.length });
   renderTable();
   for (const school of todo) {
@@ -2155,6 +2187,7 @@ async function loadAllSales() {
     }
     if (salesJob !== job) return;
     job.done++;
+    onProgress(job);
     renderTable();
   }
   salesJob = null;
@@ -2229,6 +2262,196 @@ tableBox.addEventListener('dragend', () => {
 });
 
 // ---------------------------------------------------------------------------
+// The printed report: a map, the table and a page for each school (report.js draws the map)
+
+const reportBox = $('#report');
+let reportJob = null; // the report being put together; replaced when it is cancelled or restarted
+let onRankStep = null; // called as each commute comes in, while a report waits for them
+
+function openReport() {
+  const n = state.schools.length;
+  $('#rp-intro').textContent = `Everything here about your ${n === 1 ? 'school' : `${n} schools`} in one document: a map, ${n > 1 ? 'the side-by-side table, ' : ''}and a page for each school, in your order.`;
+  $('#rp-places-row').hidden = !(commute.home() || commute.work());
+  $('#rp-notes-row').hidden = !state.schools.some((x) => notes.get(x.urn).trim());
+  $('#rp-sold').checked = prefs.reportSold;
+  $('#rp-places').checked = prefs.reportPlaces;
+  $('#rp-notes').checked = prefs.reportNotes;
+  $('#rp-working').hidden = true;
+  $('#rp-go').disabled = false;
+  reportBox.showModal();
+}
+
+/** Fetch what the report needs and does not have yet, showing how far it has got, then print. */
+async function makeReport() {
+  Object.assign(prefs, { reportSold: $('#rp-sold').checked, reportPlaces: $('#rp-places').checked, reportNotes: $('#rp-notes').checked });
+  savePrefs();
+  const want = {
+    sold: prefs.reportSold,
+    places: prefs.reportPlaces && !$('#rp-places-row').hidden,
+    notes: prefs.reportNotes && !$('#rp-notes-row').hidden,
+  };
+  const job = (reportJob = {});
+  const todo = {
+    map: state.boroughs ? 0 : 1,
+    rents: state.rents?.state === 'ready' ? 0 : 1,
+    sold: want.sold ? unsold().length : 0,
+    commutes: want.places && commute.ready() && !allRanked() ? state.schools.filter((x) => x.lat != null).length : 0,
+  };
+  const total = todo.map + todo.rents + todo.sold + todo.commutes;
+  let done = 0;
+  const show = (text, at = done) => {
+    $('#rp-progress').max = Math.max(total, 1);
+    $('#rp-progress').value = at;
+    $('#rp-status').textContent = text;
+  };
+  $('#rp-go').disabled = true;
+  $('#rp-working').hidden = total === 0;
+
+  if (todo.map) {
+    show('The map…');
+    await loadBoroughs().catch(() => {}); // without the outlines the dots are still drawn
+    done += 1;
+  }
+  if (todo.rents) {
+    show('Borough rents…');
+    await loadRents();
+    done += 1;
+  }
+  if (todo.sold) {
+    show(`Homes sold nearby: 0 of ${todo.sold}…`);
+    await loadAllSales((sales) => show(`Homes sold nearby: ${sales.done} of ${sales.total}…`, done + sales.done));
+    done += todo.sold;
+  }
+  if (todo.commutes && reportJob === job) {
+    onRankStep = () => {
+      const p = commute.rankProgress();
+      if (p) show(`Commutes: ${p.done} of ${p.total}${p.wait ? `, pausing ${p.wait}s for TfL's limit` : ''}…`, done + p.done);
+    };
+    show(`Commutes: 0 of ${todo.commutes}…`);
+    await commute.rank();
+    onRankStep = null;
+  }
+  if (reportJob !== job || !reportBox.open) return; // cancelled meanwhile
+  reportJob = null;
+  reportBox.close();
+  printPage(reportHtml(want), 'report');
+}
+
+$('#report-btn').addEventListener('click', openReport);
+$('#rp-go').addEventListener('click', makeReport);
+reportBox.addEventListener('click', (e) => {
+  if (e.target === reportBox || e.target.closest('[data-close]')) reportBox.close();
+});
+reportBox.addEventListener('close', () => {
+  reportJob = null;
+});
+
+/** The whole report as HTML: a cover with the map and the table, then a page for each school. */
+function reportHtml({ places, notes: withNotes }) {
+  const schools = state.schools;
+  const home = places ? commute.home() : null;
+  const work = places ? commute.work() : null;
+  const today = fmtDate(new Date().toISOString().slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' });
+  const map = overviewSvg({
+    boroughs: state.boroughs,
+    schools: schools.map((x, i) => ({ number: i + 1, name: x.name, lat: x.lat, lng: x.lng, colour: colourFor(x) })),
+    places: [home && { ...home, letter: 'H', name: 'Home' }, work && { ...work, letter: 'W', name: 'Work' }].filter(Boolean),
+    aspect: schools.length > 4 ? 2.4 : 1.7, // a long table needs the room more than the map does
+  });
+  // The key lists only the colours that are on the map.
+  const byOfsted = prefs.colourBy === 'ofsted';
+  const key = byOfsted
+    ? [5, 4, 3, 2, 1, 0].filter((l) => schools.some((x) => (x.ofsted?.level || 0) === l)).map((l) => [LEVELS[l].colour, LEVELS[l].label])
+    : Object.entries(PHASES).filter(([phase]) => schools.some((x) => x.phase_group === phase)).map(([phase, colour]) => [colour, phase]);
+  const table = sideTable({ controls: false, places });
+  const about = [...document.querySelectorAll('#about > p:not([hidden])')].slice(0, 2).map((el) => `<p>${el.innerHTML}</p>`).join('');
+
+  return `<article class="rp">
+    <header class="rp-cover">
+      <div class="rp-brand"><img src="favicon.svg" alt="" width="18" height="18">Schoolside</div>
+      <h1>${schools.length === 1 ? esc(schools[0].name) : `${schools.length} schools, side by side`}</h1>
+      <p class="rp-sub">${schools.length > 1 ? 'In your order of preference · ' : ''}${esc(today)}</p>
+      ${map ? `<figure class="rp-map">${map}
+        <figcaption>${key.map(([colour, label]) => `<span><i style="background:${colour}"></i>${esc(label)}</span>`).join('')}${home ? '<span><b>H</b>Home</span>' : ''}${work ? '<span><b>W</b>Work</span>' : ''}</figcaption></figure>` : ''}
+      ${schools.length > 1 ? table.html : ''}
+    </header>
+    ${schools.map((x, i) => reportSchool(x, i, { places, withNotes })).join('')}
+    <footer class="rp-sources">
+      <h2>Where this comes from, and what to keep in mind</h2>
+      <p>${tableSources(table.journeys)}</p>
+      <ul>
+        <li>Ofsted grades show the inspectors' view on the day; check the date, and read the report.</li>
+        <li>Exam results say as much about who goes to a school as about how it teaches, and in a small year group a few pupils move the figures a lot. "London's middle school" is the median of London's mainstream state schools.</li>
+        <li>Application figures are for national offer day. They show how sought-after a school was, not your own chances: those depend on the admission rules (such as distance, siblings or faith), and waiting lists move afterwards.</li>
+        <li>There is no national catchment map. Many London schools rank applicants by distance from the gate, and the cut-off changes every year, so ask the school or council for recent "last distance offered" figures before relying on an address. Distances here are straight lines.</li>
+        <li>Sold prices are sales registered with HM Land Registry, which lags completion by weeks to months. Rents are borough-wide averages from the ONS, not asking prices near the school.</li>
+        ${table.journeys ? '<li>Journey times are TfL’s plan for one morning; your own will vary with the day and the service.</li>' : ''}
+      </ul>
+      ${about}
+      <p>Made with Schoolside, ${esc(location.host + location.pathname.replace(/\/$/, ''))}. Open data, gathered for you; check anything that matters with the school or the council.</p>
+    </footer>
+  </article>`;
+}
+
+/** One school's page in the report. */
+function reportSchool(s, i, { places, withNotes }) {
+  const isi = s.ofsted?.inspectorate === 'ISI';
+  const block = (title, html, cls = '') => (html ? `<section class="rp-block ${cls}"><h3>${title}</h3>${html}</section>` : '');
+  const a = s.admission;
+  const admissions = a ? `<p>${esc(a.summary)}</p>${a.points.length ? `<ul class="points">${a.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${demandHtml(s, true)}` : '';
+
+  let journey = '';
+  const ranked = places && commute.ready() ? commute.ranked(s.urn) : null;
+  if (ranked?.trip) {
+    const t = ranked.trip;
+    const extras = [`${t.walkMinutes} min of it on foot`, t.changes ? `${t.changes} ${t.changes === 1 ? 'change' : 'changes'}` : 'no changes', t.fare != null ? `about £${(t.fare / 100).toFixed(2)} in fares` : ''].filter(Boolean);
+    journey = `<p><strong>${t.minutes} minutes</strong> from home to work by way of the school: leave home at ${esc(clock(t.leave))}, reach the school at ${esc(clock(t.atSchool))}, arrive at work at ${esc(clock(t.atWork))}.</p>
+      <p class="note">${esc(extras.join(' · '))}. ${esc(commute.when())}.</p>`;
+  } else if (ranked) {
+    journey = `<p class="muted">${esc(ranked.error || 'No journey found.')}</p>`;
+  }
+  const home = places ? commute.home() : null;
+  if (home && s.lat != null) journey += `<p class="note">${esc(milesText(milesFrom(home, s)))} from home in a straight line.</p>`;
+
+  const lines = [];
+  const sales = state.salesCache.get(salesKey(s.urn));
+  if (sales) {
+    const within = `within ${radiusLabel(prefs.radius)} since ${monthYear(sales.since)}`;
+    if (sales.stats.count) {
+      const types = Object.values(sales.stats.by_type).map((t) => `${t.label.toLowerCase()} ${shortPrice(t.median)} (${t.count})`);
+      lines.push(`<p>Homes sold ${esc(within)}: <strong>${esc(gbp.format(sales.stats.median))}</strong> median across ${num(sales.stats.count)} ${sales.stats.count === 1 ? 'sale' : 'sales'}.</p>${types.length ? `<p class="note">By type: ${esc(types.join(' · '))}.</p>` : ''}`);
+    } else {
+      lines.push(`<p class="muted">No homes sold ${esc(within)}.</p>`);
+    }
+  } else if (salesFailed.has(salesKey(s.urn))) {
+    lines.push('<p class="muted">The sold prices could not be looked up just now.</p>');
+  }
+  const area = state.rents?.boroughs?.[s.la];
+  if (area?.all) {
+    const beds = [['1 bed', '1'], ['2 bed', '2'], ['3 bed', '3'], ['4+ bed', '4']].filter(([, k]) => area.beds[k]).map(([label, k]) => `${label} ${gbp.format(area.beds[k])}`);
+    lines.push(`<p>Private rents across ${esc(s.la)}: <strong>${esc(gbp.format(area.all))}</strong> a month on average.</p>${beds.length ? `<p class="note">${esc(beds.join(' · '))}.</p>` : ''}`);
+  }
+  const note = withNotes ? notes.get(s.urn).trim() : '';
+  const where = [['Website', s.website], [isi ? 'ISI reports' : 'Ofsted reports', s.ofsted?.report_url], ['DfE', s.links.profile || s.links.gias]]
+    .filter(([, url]) => url)
+    .map(([label, url]) => `<span>${label}: ${esc(String(url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</span>`);
+
+  return `<section class="rp-school">
+    <div class="detail-title"><span class="pin-num" style="--pin:${colourFor(s)}">${i + 1}</span><div><h2>${esc(s.name)}</h2><div class="address">${esc(address(s))}</div></div></div>
+    ${factLines(s)}
+    <div class="rp-cols">
+      ${block(isi ? 'Inspection' : 'Ofsted', ofstedHtml(s), 'rp-long')}
+      ${s.results ? block('Results', resultsHtml(s, true)) : ''}
+      ${block('Admissions', admissions)}
+      ${block('Commute', journey)}
+      ${block('Homes nearby', lines.join(''))}
+      ${block('Your notes', note ? `<p class="rp-note">${esc(note)}</p>` : '')}
+    </div>
+    ${where.length ? `<p class="rp-links">${where.join('')}</p>` : ''}
+  </section>`;
+}
+
+// ---------------------------------------------------------------------------
 
 setupFeedback({
   dialog: $('#feedback'),
@@ -2254,6 +2477,7 @@ commute = createCommute({
   onRanking: () => {
     renderList();
     renderTable();
+    onRankStep?.();
   },
   onPlaces: () => applyFind(),
 });

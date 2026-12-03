@@ -506,6 +506,8 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     ready: () => places.complete(),
     /** The home pin, `{ name, lat, lng }`, or null. */
     home: () => places.get('home'),
+    /** The work pin, likewise. */
+    work: () => places.get('work'),
     /** Open the panel with the home and work boxes, ready to type in the first one that is empty. */
     askForPlaces() {
       asked = true;
