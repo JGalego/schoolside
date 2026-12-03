@@ -4,7 +4,7 @@
 
 <h1 align="center">Schoolside</h1>
 
-<p align="center"><em>Pick the school first, then the street.</em></p>
+<p align="center"><em>The right school, right up your street.</em></p>
 
 <p align="center">
   <a href="https://jgalego.github.io/schoolside/"><img alt="Live site" src="https://img.shields.io/badge/live%20site-jgalego.github.io%2Fschoolside-1f3a5f"></a>
