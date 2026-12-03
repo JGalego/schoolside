@@ -19,6 +19,8 @@ from playwright.sync_api import sync_playwright
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 WIDTH, HEIGHT = 1200, 630
+# The words have the left of the picture to themselves and London the right: nothing overlaps.
+MAP_LEFT, MAP_RIGHT, MAP_MIDDLE = 660, 1176, 312
 # Everything on the map but the outlines is illustrative: invented spots, not any school's.
 # The pin colours are the app's for Ofsted outcomes.
 OUTSTANDING, GOOD, EXPECTED, ATTENTION, UNGRADED = "#0d7a4e", "#3ba55c", "#4e79c4", "#e39b0b", "#98a1ab"
@@ -62,8 +64,12 @@ def fills(features: list) -> list[str]:
 def outlines() -> str:
     features = json.loads((WEB / "boroughs.geojson").read_text(encoding="utf-8"))["features"]
     east = math.cos(math.radians(51.5))
-    scale = 1150  # SVG pixels per degree of latitude
-    place = lambda lat, lng: (905 + (lng + 0.12) * east * scale, 315 - (lat - 51.49) * scale)
+    corners = [corner for f in features for ring in rings_of(f) for corner in ring]
+    west, far_east = min(x for x, _ in corners), max(x for x, _ in corners)
+    south, north = min(y for _, y in corners), max(y for _, y in corners)
+    scale = (MAP_RIGHT - MAP_LEFT) / ((far_east - west) * east)  # SVG pixels per degree of latitude
+    place = lambda lat, lng: (MAP_LEFT + (lng - west) * east * scale, MAP_MIDDLE - (lat - (north + south) / 2) * scale)
+    top, bottom = place(north, west)[1], place(south, west)[1]
     shapes = [[[place(lat, lng) for lng, lat in ring] for ring in rings_of(f)] for f in features]
     paths = [
         f'<path fill="{colour}" d="{"".join("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in ring) + "Z" for ring in rings)}"/>'
@@ -74,17 +80,17 @@ def outlines() -> str:
     taken = [place(lat, lng) for lat, lng, _, _ in NUMBERED] + [place(*HOME)]
     dots = []
     while len(dots) < DOTS:
-        x, y = chance.uniform(640, WIDTH - 12), chance.uniform(70, HEIGHT - 60)
-        if any(math.hypot(x - tx, y - ty) < (34 if k < len(NUMBERED) + 1 else 21) for k, (tx, ty) in enumerate(taken)):
+        x, y = chance.uniform(MAP_LEFT, MAP_RIGHT), chance.uniform(top, bottom)
+        if any(math.hypot(x - tx, y - ty) < (30 if k < len(NUMBERED) + 1 else 18) for k, (tx, ty) in enumerate(taken)):
             continue
         if not any(inside(x, y, ring) for rings in shapes for ring in rings):
             continue
         taken.append((x, y))
-        dots.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{chance.choice((6.5, 7.5, 8.5))}" fill="{chance.choice(MIX)}" stroke="#fff" stroke-width="2"/>')
+        dots.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{chance.choice((5.5, 6.5, 7.5))}" fill="{chance.choice(MIX)}" stroke="#fff" stroke-width="2"/>')
 
     pins = "".join(
-        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="20" fill="{colour}" stroke="#fff" stroke-width="4"/>'
-        f'<text x="{x:.1f}" y="{y + 7:.1f}" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">{number}</text>'
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="18" fill="{colour}" stroke="#fff" stroke-width="3.5"/>'
+        f'<text x="{x:.1f}" y="{y + 6.3:.1f}" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">{number}</text>'
         for (x, y), colour, number in ((place(lat, lng), colour, number) for lat, lng, colour, number in NUMBERED)
     )
     hx, hy = place(*HOME)
@@ -112,16 +118,14 @@ def page() -> str:
 <style>
   body {{ margin: 0; width: {WIDTH}px; height: {HEIGHT}px; overflow: hidden; background: #1f3a5f; color: #fff; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }}
   svg.map {{ position: absolute; inset: 0; }}
-  .shade {{ position: absolute; inset: 0; background: linear-gradient(90deg, #1f3a5f 40%, rgba(31, 58, 95, .75) 50%, rgba(31, 58, 95, 0) 62%); }}
   .credit {{ position: absolute; right: 22px; bottom: 14px; font-size: 14px; color: #8fabd0; }}
-  .words {{ position: absolute; left: 76px; top: 188px; width: 700px; }}
+  .words {{ position: absolute; left: 72px; top: 188px; }}
   h1 {{ display: flex; align-items: baseline; margin: 0 0 8px; font-size: 84px; line-height: 1; letter-spacing: -.02em; }}
   h1 svg {{ position: relative; top: .06em; height: .85em; margin-right: .035em; }}
-  p {{ margin: 0; white-space: nowrap; font-size: 29px; line-height: 1.35; color: #cfdef2; }}
-  p + p {{ margin-top: 26px; font-size: 22px; color: #9fc2ee; }}
+  p {{ margin: 0; white-space: nowrap; font-size: 27px; line-height: 1.35; color: #cfdef2; }}
+  p + p {{ margin-top: 26px; font-size: 20px; color: #9fc2ee; }}
 </style>
 <svg class="map" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">{outlines()}</svg>
-<div class="shade"></div>
 <div class="credit">Boundaries: ONS · Contains OS data © Crown copyright and database right</div>
 <div class="words"><h1>{letter_s()}<span>choolside</span></h1><p>The right school, right up your street.</p><p>London schools · Ofsted · results · commute · homes</p></div>
 """
@@ -135,6 +139,9 @@ def main() -> None:
             browser = p.chromium.launch(channel="chrome")
         tab = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
         tab.set_content(page())
+        words = tab.evaluate("Math.max(...[...document.querySelectorAll('.words h1 > *, .words p')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; }))")
+        if words > MAP_LEFT - 24:  # a different system font can set them wider
+            raise SystemExit(f"The words reach {words:.0f}px, into the map at {MAP_LEFT}px: make them smaller.")
         tab.screenshot(path=str(WEB / "preview.png"))
         browser.close()
     print(f"Wrote {WEB / 'preview.png'}")
