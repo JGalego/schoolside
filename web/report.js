@@ -2,6 +2,8 @@
 // school, drawn as SVG. It needs no map tiles, so it prints crisply and works offline.
 // Nothing here touches the page, so the tests can import it under Node.
 
+import { inkOn } from './colours.js';
+
 const KM_PER_DEGREE = 111.32;
 const UNITS_PER_KM = 10; // SVG units, so strokes and type can be whole numbers
 
@@ -108,7 +110,7 @@ export function overviewSvg({ boroughs, schools, places = [], aspect = 1.7, dot 
   }
   const dots = located.map((s) => {
     const [x, y] = project(s.lat, s.lng);
-    return `<g><title>${esc(`${s.number}. ${s.name}`)}</title><circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}" fill="${esc(s.colour)}" class="ov-dot${s.hollow ? ' hollow' : ''}" stroke-width="${fixed(r * 0.22)}"/><text x="${fixed(x)}" y="${fixed(y)}" class="ov-num${s.hollow ? ' hollow' : ''}" font-size="${fixed(r * 1.25)}">${esc(s.number)}</text></g>`;
+    return `<g><title>${esc(`${s.number}. ${s.name}`)}</title><circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}" fill="${esc(s.colour)}" class="ov-dot${s.hollow ? ' hollow' : ''}" stroke-width="${fixed(r * 0.22)}"/><text x="${fixed(x)}" y="${fixed(y)}" class="ov-num${s.hollow ? ' hollow' : ''}"${s.hollow ? '' : ` style="fill:${inkOn(s.colour)}"`} font-size="${fixed(r * 1.25)}">${esc(s.number)}</text></g>`;
   });
   const squares = places.map((p) => {
     const [x, y] = project(p.lat, p.lng);

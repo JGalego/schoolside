@@ -81,6 +81,8 @@ test('the map numbers each school, in its colour', () => {
   assert.equal((svg.match(/class="ov-dot"/g) || []).length, 2);
   assert.match(svg, /<title>1\. Graveney School<\/title><circle[^>]*fill="#0f7b52"/);
   assert.match(svg, /<title>2\. The Camden School for Girls<\/title>/);
+  assert.match(svg, /class="ov-num" style="fill:#ffffff"[^>]*>1<\/text>/); // white on the dark green
+  assert.match(svg, /class="ov-num" style="fill:#10171f"[^>]*>2<\/text>/); // dark on the lighter one
   assert.match(svg, />Lambeth<\/text>/); // a borough between the two
   assert.match(svg, /\d+ km<\/text>/); // the scale bar
   assert.ok(!svg.includes('ov-place'));

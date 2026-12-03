@@ -36,6 +36,39 @@ BLANK_PNG = base64.b64decode(
 POSTCODES = ["SW17 9BU", "SW17 8DN", "SW17 9PX"]
 
 
+# Every run of text on show that is harder to read than WCAG AA asks (4.5:1, or 3:1 when large),
+# judged against the colour behind it. Text over a picture or the map's tiles is not judged.
+HARD_TO_READ = """() => {
+  const rgba = (s) => { const [r, g, b, a = 1] = s.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const lum = (c) => c.slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const poor = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!node.textContent.trim() || el.closest('svg, [disabled], .sr-only') || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const behind = [];
+    let opacity = 1, picture = false;
+    for (let e = el; e; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      opacity *= Number(s.opacity);
+      const fill = rgba(s.backgroundColor);
+      if (behind.every((c) => c[3] < 1)) { picture ||= s.backgroundImage !== 'none'; if (fill[3] > 0) behind.push(fill); }
+    }
+    if (picture) continue;
+    const back = behind.reverse().reduce((under, c) => over(c, under), [255, 255, 255, 1]);
+    const style = getComputedStyle(el);
+    const ink = rgba(style.color);
+    const [a, b] = [lum(over([...ink.slice(0, 3), ink[3] * opacity], back)), lum(back)];
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const size = parseFloat(style.fontSize);
+    const least = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
+    if (ratio < least - 0.005 || size < 11.5) poor.push(`${node.textContent.trim().slice(0, 30)} (${ratio.toFixed(2)}:1, ${size}px)`);
+  }
+  return poor;
+}"""
+
+
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args) -> None:  # the browser's requests are not worth a line each
         pass
@@ -171,6 +204,10 @@ class Walk:
         if not passed:
             self.errors.append(what)
 
+    def readable(self, page: Page, where: str) -> None:
+        poor = page.evaluate(HARD_TO_READ)
+        self.ok(f"the text of {where} can be read" + (f": {'; '.join(poor[:5])}" if poor else ""), not poor)
+
     def add_list(self, page: Page, count: int) -> None:
         page.click("#import summary")
         page.fill("#import-text", SCHOOLS)
@@ -195,6 +232,7 @@ def front_page(walk: Walk) -> None:
     page.wait_for_load_state("networkidle")
     walk.ok("the main address is the front page", page.locator(".steps li").count() == 3)
     walk.ok("its picture loads", page.evaluate("document.querySelector('.shot img').naturalWidth > 0"))
+    walk.readable(page, "the front page")
     page.click(".actions .go")
     page.wait_for_selector("#search:not([disabled])")
     walk.ok("and its button opens the map, at map/", page.url == walk.base + "map/" and page.is_visible("#empty"))
@@ -243,6 +281,7 @@ def first_visit(walk: Walk) -> None:
     walk.ok("an independent school's pin is a ring, and the key says so", rings == 1 and page.locator("#map .swatch.hollow").count() == 1)
     page.click(".card >> nth=3 >> button[data-action='remove']")
     page.wait_for_function("document.querySelectorAll('.card').length === 3")
+    walk.readable(page, "the list, the pins and the key")
 
     page.click(".map-layers summary")
     page.check("#toggle-boroughs")
@@ -271,6 +310,7 @@ def first_visit(walk: Walk) -> None:
     page.click(".tc-row[data-type='F']")
     walk.ok("a row of the chart hides that type", page.locator(".sale").count() == 2 and page.get_attribute(".tc-row[data-type='F']", "aria-pressed") == "false")
     page.click(".tc-row[data-type='F']")
+    walk.readable(page, "a school's panel")
     page.click("#homes [data-mode='rent']")
     page.wait_for_selector("#rent-map")
     walk.ok("rent mode shows the borough's rents")
@@ -469,6 +509,7 @@ def school_pages(walk: Walk) -> None:
     walk.ok("it leads with the main figures and shows where the school is", page.locator(".glance li").count() >= 3 and page.evaluate("document.querySelector('.locator img').naturalWidth > 0"))
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     walk.ok(f"it is styled and fits a phone (overflow {overflow}px)", styled and overflow <= 0)
+    walk.readable(page, "a school's page")
     page.click(".cta")
     page.wait_for_selector("#share-banner:not([hidden])")
     walk.ok("its button leads into the app, which offers to add the school", "Graveney School" in page.inner_text("#share-banner"))
@@ -484,6 +525,7 @@ def school_pages(walk: Walk) -> None:
     )
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     walk.ok(f"and fits a phone (overflow {overflow}px)", overflow <= 0)
+    walk.readable(page, "a borough's page")
     page.click("a[href='../../137005/']")
     walk.ok("the borough lists lead to it too", page.url.endswith("/school/137005/"))
     context.close()

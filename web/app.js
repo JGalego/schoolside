@@ -1,5 +1,6 @@
 // Schoolside: front end (vanilla JS + Leaflet, no build step, no server).
 
+import { INDEPENDENT, LEVELS, PHASES, inkOn } from './colours.js';
 import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { spread } from './declutter.js';
@@ -19,26 +20,6 @@ import { PREFERENCES, dropIndex, tableCsv, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
 
-const LEVELS = {
-  5: { colour: '#0d7a4e', label: 'Exceptional / Outstanding' },
-  4: { colour: '#3ba55c', label: 'Strong standard / Good' },
-  3: { colour: '#4e79c4', label: 'Expected standard' },
-  2: { colour: '#e39b0b', label: 'Needs attention / Requires improvement' },
-  1: { colour: '#d1433a', label: 'Urgent improvement / Inadequate' },
-  0: { colour: '#98a1ab', label: 'No Ofsted grade on file' },
-};
-// Most independent schools are not inspected by Ofsted at all, which is not the same as a state
-// school waiting for a grade, so theirs are hollow pins rather than grey ones.
-const INDEPENDENT = { colour: '#ffffff', ring: '#475467', label: 'Independent, no Ofsted grade' };
-const PHASES = {
-  'Nursery': '#e07a2f',
-  'Primary': '#2f6fdf',
-  'Secondary': '#8a4fd6',
-  'All-through': '#0f9aa8',
-  '16 plus': '#c2407a',
-  'Special / AP': '#6f7d91',
-  'Other': '#98a1ab',
-};
 // Sold prices and rents are amounts, so one hue from light to dark. It keeps clear of the Ofsted
 // colours (checked as an ordinal ramp against the map's background).
 const PRICE_COLOURS = ['#bf8fd3', '#a266bd', '#8445a2', '#652a83', '#43175c'];
@@ -394,11 +375,14 @@ function colourFor(s) {
   return isHollow(s) ? INDEPENDENT.colour : LEVELS[levelOf(s)].colour;
 }
 
+/** The two properties a numbered pin is painted with. */
+const pinStyle = (s) => `--pin:${colourFor(s)};--pin-ink:${inkOn(colourFor(s))}`;
+
 function pinIcon(s, index) {
   const cls = `school-pin${s.urn === state.selected ? ' selected' : ''}`;
   return L.divIcon({
     className: cls,
-    html: `<span class="pin${hollowClass(s)}" style="--pin:${colourFor(s)}">${index + 1}</span>`,
+    html: `<span class="pin${hollowClass(s)}" style="${pinStyle(s)}">${index + 1}</span>`,
     iconSize: [28, 28],
     iconAnchor: [14, 14],
   });
@@ -514,7 +498,7 @@ function setColourBy(colour) {
   const s = selectedSchool();
   const pin = $('#detail-view .pin-num');
   if (s && pin) {
-    pin.style.setProperty('--pin', colourFor(s));
+    pin.style.cssText = pinStyle(s);
     pin.classList.toggle('hollow', isHollow(s));
   }
   legendEl.querySelector(`[data-colour="${colour}"]`)?.focus(); // the key was redrawn under the pointer
@@ -735,7 +719,7 @@ function ofstedChip(s, withDate = true) {
     const text = o && o.inspectorate === 'ISI' ? 'Inspected by ISI' : 'No Ofsted grade on file';
     return `<span class="chip">${esc(text)}</span>`;
   }
-  const date = withDate && o.headline_date ? ` <span style="font-weight:500;opacity:.8">${monthYear(o.headline_date)}</span>` : '';
+  const date = withDate && o.headline_date ? ` <span style="font-weight:500">${monthYear(o.headline_date)}</span>` : '';
   return `<span class="chip ${o.level ? `l${o.level}` : ''}">${esc(o.headline)}${date}</span>`;
 }
 
@@ -1147,7 +1131,7 @@ function renderList() {
       const concern = s.ofsted?.concern ? `<span class="chip warn">${esc(s.ofsted.concern)}</span>` : '';
       const demand = demandChips(s).map((c) => `<span class="chip outline" title="${esc(c.title)}">${esc(c.text)}</span>`).join('');
       return `<li class="card" data-urn="${s.urn}" tabindex="0">
-        <span class="pin-num${hollowClass(s)}" style="--pin:${colourFor(s)}">${i + 1}</span>
+        <span class="pin-num${hollowClass(s)}" style="${pinStyle(s)}">${i + 1}</span>
         <div>
           <div class="card-name">${esc(s.name)}</div>
           <div class="card-meta">${meta}</div>
@@ -1701,7 +1685,7 @@ function renderDetail(s) {
         <button class="btn small" type="button" data-action="print" aria-haspopup="dialog" title="Print this school on one sheet, or save it as a PDF">${ICONS.print}Print</button>
       </div>
       <div class="detail-title">
-        <span class="pin-num${hollowClass(s)}" style="--pin:${colourFor(s)}">${index + 1}</span>
+        <span class="pin-num${hollowClass(s)}" style="${pinStyle(s)}">${index + 1}</span>
         <div>
           <h2>${esc(s.name)}</h2>
           <div class="address">${esc(address(s))}</div>
@@ -2269,7 +2253,7 @@ function sideTable({ controls = true, places = true } = {}) {
     const school = byUrn.get(r.urn);
     const failed = salesFailed.get(salesKey(r.urn));
     const cell = (label, html, cls = '') => `<td data-label="${label}"${cls ? ` class="${cls}"` : ''}><div>${html}</div></td>`;
-    const pin = `<span class="pin-num${hollowClass(school)}" style="--pin:${colourFor(school)}">${r.rank}</span>`;
+    const pin = `<span class="pin-num${hollowClass(school)}" style="${pinStyle(school)}">${r.rank}</span>`;
     const cells = [
       controls
         ? `<td class="c-rank"><div class="rank">
@@ -2686,7 +2670,7 @@ function reportSchool(s, i, { places, withNotes, ranked: own, where = '' }) {
   const online = [['Website', s.website], [isi ? 'ISI reports' : 'Ofsted reports', s.ofsted?.report_url], ['DfE', s.links.profile || s.links.gias]]
     .filter(([, url]) => url)
     .map(([label, url]) => `<span>${label}: <a href="${esc(url)}">${esc(String(url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></span>`);
-  const head = `<div class="detail-title"><span class="pin-num${hollowClass(s)}" style="--pin:${colourFor(s)}">${i + 1}</span><div><h2>${esc(s.name)}</h2><div class="address">${esc(address(s))}</div></div></div>
+  const head = `<div class="detail-title"><span class="pin-num${hollowClass(s)}" style="${pinStyle(s)}">${i + 1}</span><div><h2>${esc(s.name)}</h2><div class="address">${esc(address(s))}</div></div></div>
     ${factLines(s)}`;
   const links = online.length ? `<p class="rp-links">${online.join('')}</p>` : '';
 
