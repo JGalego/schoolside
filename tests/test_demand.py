@@ -136,6 +136,25 @@ def test_the_site_is_built_without_figures_when_dfe_cannot_be_reached(tmp_path, 
     assert all(s["demand"] is None for s in payload["schools"])
 
 
+def test_cached_figures_are_kept_with_a_warning_when_they_cannot_be_refreshed(tmp_path, schools):
+    (tmp_path / DEMAND_FILE).write_text(json.dumps({
+        "year": 2026, "title": "School level", "source_url": FILE_URL, "fetched_at": time.time() - 30 * 86400,
+        "schools": {"100007": [{"entry": "7", "year": 2026, "first_preferences": 619, "places_offered": 282}]},
+    }))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(503))) as client:
+            demand = Demand(tmp_path, client)
+            await demand.load({100007})
+            return demand
+
+    demand = asyncio.run(run())
+    assert demand.for_school(100007) and "could not be refreshed" in demand.message and "September 2026" in demand.message
+    data = Datasets(None, None)
+    data.load_records(schools, {})
+    assert build.schools_payload(data, demand=demand)["meta"]["warnings"] == [demand.message]
+
+
 def test_figures_reach_the_school_record(tmp_path, schools):
     (tmp_path / DEMAND_FILE).write_text(json.dumps({
         "year": 2026, "title": "School level", "source_url": FILE_URL, "fetched_at": time.time(),

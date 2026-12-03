@@ -214,6 +214,25 @@ def test_the_site_is_built_without_results_when_dfe_cannot_be_reached(tmp_path, 
     assert all(s["results"] is None for s in payload["schools"])
 
 
+def test_cached_results_are_kept_with_a_warning_when_they_cannot_be_refreshed(tmp_path):
+    load(tmp_path, [])
+    cached = json.loads((tmp_path / RESULTS_FILE).read_text())
+    for stage in cached.values():
+        stage["fetched_at"] = time.time() - 30 * 86400
+    (tmp_path / RESULTS_FILE).write_text(json.dumps(cached))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(503))) as client:
+            results = Results(tmp_path, client)
+            await results.load({100006, 100007})
+            return results
+
+    results = asyncio.run(run())
+    assert results.data["ks2"]["schools"] and results.data["ks4"]["schools"]
+    assert len(results.messages) == 2 and all("could not be refreshed" in m for m in results.messages)
+    assert "summer 2025" in results.messages[0]
+
+
 def test_results_reach_mainstream_state_schools_only(tmp_path, schools):
     ks2 = {"year": 2025, "expected": 77, "higher": 10, "reading": 108, "maths": 107, "history": []}
     ks4 = {"year": 2026, "pupils": 279, "attainment8": 61.6, "grade5": 77.1, "grade4": 88.9, "history": []}

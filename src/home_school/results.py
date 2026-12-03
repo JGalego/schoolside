@@ -230,7 +230,7 @@ class Results:
         self.data_dir = data_dir
         self.client = client
         self.data: dict = {}  # stage -> {"year", "title", "data_set", "schools": {urn: {...}}}
-        self.messages: list[str] = []  # why a stage has no figures, when it has none
+        self.messages: list[str] = []  # why a stage's figures are missing or may be out of date
 
     @staticmethod
     def shown_for(school: dict, stage: str) -> bool:
@@ -291,8 +291,10 @@ class Results:
                 changed = True
             except Exception as exc:  # the site works without these figures; keep any cached ones
                 log.warning("DfE's %s results could not be downloaded: %s", stage.upper(), exc)
-                if not had:
-                    what = "primary school" if stage == "ks2" else "GCSE"
+                what = "primary school" if stage == "ks2" else "GCSE"
+                if had:
+                    self.messages.append(f"The {what} results could not be refreshed ({exc}); using those for summer {had['year']}.")
+                else:
                     self.messages.append(f"The {what} results are missing: DfE's file could not be downloaded ({exc}).")
         if changed:
             tmp = path.with_suffix(".tmp")

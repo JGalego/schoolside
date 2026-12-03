@@ -5,7 +5,8 @@ families named it as a preference and how many places it offered on national off
 school-level file covers every year since 2014 in one CSV of about 70 MB; this keeps the latest
 year for London's schools, and the first-preference figures of a few years before it.
 
-It is extra information: if it cannot be had, the site is built without it and says so.
+It is extra information: if it cannot be had, the site is built without it, or with the cached
+copy, and says so.
 """
 
 from __future__ import annotations
@@ -113,7 +114,7 @@ class Demand:
         self.data_dir = data_dir
         self.client = client
         self.data: dict | None = None
-        self.message: str | None = None  # why there are no figures, when there are none
+        self.message: str | None = None  # why the figures are missing or may be out of date
 
     def for_school(self, urn: int) -> list[dict] | None:
         return (self.data or {}).get("schools", {}).get(str(urn))
@@ -139,7 +140,9 @@ class Demand:
             await self._refresh(path, urns, cached)
         except Exception as exc:  # the site works without these figures; keep any cached ones
             log.warning("DfE's application figures could not be downloaded: %s", exc)
-            if not self.data:
+            if self.data:
+                self.message = f"School application figures could not be refreshed ({exc}); using those for September {self.data['year']} entry."
+            else:
                 self.message = f"School application figures are missing: DfE's file could not be downloaded ({exc})."
 
     async def _refresh(self, path: Path, urns: set[int], cached: dict | None) -> None:
