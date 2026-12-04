@@ -37,6 +37,8 @@ MAP_PAGE = "map/"  # the app itself; the site's front page is written by hand
 NEARBY = 5
 # Shown only if web/counter.js has been given a counter's address, which it then reveals.
 COUNTER_NOTE = 'Visits are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which sets no cookies.'
+# Where the footer's donation link goes, as in web/app.js. Emptied, the link is left out.
+DONATE_URL = "https://ko-fi.com/jgalego"
 INTAKES = {"R": "Reception", "7": "Year 7"}
 KM_PER_DEGREE = 111.32
 # The app's icons these pages use, copied from web/icons.js: each is drawn on a 20 by 20 grid.
@@ -186,11 +188,18 @@ def _top(root: str, hero: str) -> str:
 """
 
 
+def _support() -> str:
+    """The way to give something towards the site."""
+    if not DONATE_URL:
+        return ""
+    return f'<p class="support"><a href="{_text(DONATE_URL)}" target="_blank" rel="noopener">{_icon("heart")}Support Schoolside with a donation</a></p>\n'
+
+
 def _foot(meta: dict, root: str) -> str:
     return f"""</div>
 </main>
 <footer class="wrap">
-<p>School details: DfE Get Information about Schools (register of {_text(_day(meta.get('gias_date')) or meta.get('gias_date'))}). Inspections: Ofsted, as at {_text(meta.get('ofsted_as_at'))}. Exam results and applications: DfE. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS; contains OS data © Crown copyright and database right.</p>
+{_support()}<p>School details: DfE Get Information about Schools (register of {_text(_day(meta.get('gias_date')) or meta.get('gias_date'))}). Inspections: Ofsted, as at {_text(meta.get('ofsted_as_at'))}. Exam results and applications: DfE. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS; contains OS data © Crown copyright and database right.</p>
 <p>Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a>. Schoolside is not run by or for any school, council or government body: check anything that matters with the school or the council.</p>
 <p data-counter-note hidden>{COUNTER_NOTE}</p>
 </footer>

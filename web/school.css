@@ -150,6 +150,7 @@ td { text-align: right; font-weight: 650; }
 
 p { text-wrap: pretty; }
 footer { padding-top: 8px; padding-bottom: 34px; color: var(--muted); font-size: 14px; }
+footer .support a { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
 @media (max-width: 900px) {
   .glance.people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

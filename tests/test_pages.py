@@ -149,6 +149,12 @@ def test_the_description_is_a_sentence_or_two(payload):
     )
 
 
+def test_every_page_offers_a_way_to_donate(payload):
+    for path, body in pages.page_files(payload, RENTS, SITE).items():
+        if path.endswith(".html"):
+            assert f'href="{pages.DONATE_URL}"' in body, path
+
+
 def test_relative_links_all_lead_somewhere(payload):
     files = pages.page_files(payload, RENTS, SITE)
     committed = {"", "map/index.html", "favicon.svg", "school.css", "counter.js"}
