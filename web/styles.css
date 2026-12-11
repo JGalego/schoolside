@@ -234,6 +234,15 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 
 /* Find schools on the map: filters for the "every London school" layer, and the nearest matches. */
 .find { margin-top: 8px; }
+.find-street { margin-top: 10px; }
+.find-street .searchbox input { padding: 8px 10px 8px 36px; font-size: 15px; box-shadow: none; }
+.find-street .search-icon { top: 10px; }
+.find-spot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 14px; }
+.find-spot:empty { display: none; }
+.spot-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.spot-name > svg { flex: none; width: 16px; height: 16px; fill: var(--ink-2); }
+.spot-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-spot .btn { flex: none; }
 .find-phases { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
 .toggle { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px; font-size: 13.5px; cursor: pointer; color: var(--ink-2); }
 .toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -471,6 +480,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .place-pin { background: none; border: 0; }
 .place-pin span { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--slate); color: #fff; border: 2.5px solid #f2b84b; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .place-pin svg { width: 16px; height: 16px; fill: currentColor; }
+.spot-pin span { background: #fff; color: var(--slate); }
 /* A pin moved aside so as not to hide another keeps a stem back to its place (see declutter.js). */
 .leaflet-marker-icon .stem { position: absolute; z-index: -1; left: 14px; top: 14px; height: 2px; margin-top: -1px; background: var(--ink); transform-origin: 0 50%; pointer-events: none; }
 .leaflet-marker-icon .stem::after { content: ""; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1.5px var(--surface); }

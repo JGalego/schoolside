@@ -17,7 +17,7 @@ export const SELECTS = [
     ['christian', 'Other Christian'], ['jewish', 'Jewish'], ['muslim', 'Muslim'], ['other', 'Another faith'],
   ]],
   ['gender', 'Girls or boys', [['', 'Any'], ['Mixed', 'Mixed'], ['Girls', 'Girls only'], ['Boys', 'Boys only']]],
-  ['within', 'From home', [['', 'Any distance'], ['0.5', 'Within ½ mile'], ['1', 'Within 1 mile'], ['2', 'Within 2 miles'], ['3', 'Within 3 miles'], ['5', 'Within 5 miles']]],
+  ['within', 'Distance', [['', 'Any distance'], ['0.5', 'Within ½ mile'], ['1', 'Within 1 mile'], ['2', 'Within 2 miles'], ['3', 'Within 3 miles'], ['5', 'Within 5 miles']]],
 ];
 
 const INDEPENDENT = 'Independent schools';
@@ -45,10 +45,10 @@ export function faithGroup(religion) {
   return 'other';
 }
 
-/** Miles from home to a school, or null when there is no home pin. */
+/** Miles from home (or any other point) to a school, or null when there is no such point. */
 export const milesFrom = (home, point) => (home ? haversineM(home.lat, home.lng, point.lat, point.lng) / METRES_PER_MILE : null);
 
-/** Does a school pass every filter? "From home" only counts once a home is pinned. */
+/** Does a school pass every filter? "Distance" only counts once there is a point to measure from: a home pin or a street searched for. */
 export function matches(point, filters, home = null) {
   if (filters.phases.length && !filters.phases.includes(point.phase_group)) return false;
   if (filters.ofsted && (point.ofsted_level || 0) < Number(filters.ofsted)) return false;
@@ -65,7 +65,7 @@ export function activeCount(filters, home = null) {
   return selects + (filters.phases.length ? 1 : 0);
 }
 
-/** The `n` schools nearest home: `[{ point, miles }]`, nearest first. */
+/** The `n` schools nearest a point: `[{ point, miles }]`, nearest first. */
 export function nearest(points, home, n = 8) {
   if (!home) return [];
   return points

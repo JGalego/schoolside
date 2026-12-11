@@ -159,6 +159,18 @@ def sold_prices() -> dict:
     }
 
 
+def street_search() -> dict:
+    """Photon, asked for a street: one street, in the middle of London."""
+    return {
+        "features": [
+            {
+                "geometry": {"type": "Point", "coordinates": [-0.1276, 51.5072]},
+                "properties": {"name": "Example Road", "district": "Westminster", "city": "London", "postcode": "SW1A 2AA"},
+            }
+        ]
+    }
+
+
 def outside_world(route: Route) -> None:
     request = route.request
     host = urlsplit(request.url).hostname or ""
@@ -170,6 +182,8 @@ def outside_world(route: Route) -> None:
         route.fulfill(status=200, json=tfl_journeys(request.url), headers={"Access-Control-Allow-Origin": "*"})
     elif host == "api.postcodes.io" and request.method == "POST":
         route.fulfill(status=200, json=nearby_postcodes(request.post_data or "{}"), headers={"Access-Control-Allow-Origin": "*"})
+    elif host == "photon.komoot.io":
+        route.fulfill(status=200, json=street_search(), headers={"Access-Control-Allow-Origin": "*"})
     elif host == "landregistry.data.gov.uk":
         route.fulfill(status=200, json=sold_prices(), headers={"Access-Control-Allow-Origin": "*"})
     else:
@@ -455,6 +469,41 @@ def discover(walk: Walk) -> None:
     page.context.close()
 
 
+def street(walk: Walk) -> None:
+    print("Schools near a street")
+    page = walk.open()
+    page.click("#find summary")
+    page.fill("#find-street", "Example Road")
+    page.wait_for_selector("#find-street-list .suggestion")
+    walk.ok("typing a street suggests it", "Example Road" in page.inner_text("#find-street-list"))
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#find-results li")
+    rows = page.locator("#find-results li").count()
+    walk.ok(f"choosing it lists the nearest schools ({rows})", 1 <= rows <= 8 and "nearest to example road" in page.inner_text("#find-results h4").lower())
+    walk.ok("the street is shown, and is not made home", "Example Road" in page.inner_text("#find-spot") and page.locator(".place-pin:not(.spot-pin)").count() == 0)
+    walk.ok("it is pinned on the map", page.locator(".spot-pin").count() == 1)
+    walk.ok("the distance filter now works", page.is_enabled("[data-find='within']"))
+    page.select_option("[data-find='within']", "1")
+    page.wait_for_function("document.querySelector('#find-count').textContent.includes(' match')")
+    walk.ok("a distance narrows the schools to those near the street", 0 < page.evaluate("Number(document.querySelector('#find-count strong').textContent.replace(/,/g, ''))") < 500)
+    page.click("[data-find-act='forget']")
+    page.wait_for_selector("#find-spot:empty", state="attached")
+    walk.ok("clearing it takes the pin and the list away", page.locator(".spot-pin").count() == 0 and page.locator("#find-results li").count() == 0)
+    page.context.close()
+
+    page = walk.open(places=True)
+    page.click("#find summary")
+    page.wait_for_selector("#find-results li")
+    page.fill("#find-street", "Example Road")
+    page.wait_for_selector("#find-street-list .suggestion")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#find-results h4:has-text('Example Road')")
+    page.click("[data-find-act='forget']")
+    page.wait_for_selector("#find-results h4:has-text('home')")
+    walk.ok("with a home pin, clearing the street goes back to measuring from home", "nearest to home" in page.inner_text("#find-results h4").lower())
+    page.context.close()
+
+
 def commute(walk: Walk) -> None:
     print("The commute")
     page = walk.open(places=True)
@@ -691,7 +740,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (front_page, example, dark, first_visit, discover, commute, side_by_side, report, news, school_pages, shared_link, phone):
+        for part in (front_page, example, dark, first_visit, discover, street, commute, side_by_side, report, news, school_pages, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others
