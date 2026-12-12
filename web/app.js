@@ -452,9 +452,10 @@ function syncLayerBoxes() {
 // too short for a sheet, and has the list beside the map.)
 const SHEET = window.matchMedia('(max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 501px), (max-width: 559px)');
 // A map with little room on it: its key starts shut, and stands on the left, clear of the zoom buttons.
+const SIDE = window.matchMedia('(max-width: 860px) and (orientation: landscape) and (max-height: 500px) and (min-width: 560px)'); // that phone held sideways
 const SMALL = window.matchMedia('(max-width: 860px), (max-height: 500px)');
 const keyOpen = () => prefs.keyOpen ?? !SMALL.matches;
-const sheet = createSheet({ layout: $('.layout'), sidebar: $('#sidebar'), handle: $('#sheet-handle'), media: SHEET, onResize: () => map.invalidateSize({ pan: false }) }); // (the map stays where it is as the sheet slides over it)
+const sheet = createSheet({ layout: $('.layout'), sidebar: $('#sidebar'), handle: $('#sheet-handle'), media: SHEET, side: SIDE, tab: $('#side-tab'), onResize: () => map.invalidateSize({ pan: false }) }); // (the map stays where it is as the sheet slides over it)
 // Typing needs room, above all with a phone's keyboard up: the sheet opens fully, and under a
 // finger the field goes to its top, so that what it suggests is not behind the keyboard.
 $('#sidebar').addEventListener('focusin', (e) => {
@@ -494,8 +495,17 @@ legend.onAdd = () => {
   return legendEl;
 };
 legend.addTo(map);
+// On a small map the key and the credits share the bottom left corner, the key on top: side by
+// side, the credits wrap under a narrow map and cover the key's button. (A bottom corner stacks
+// upwards, so the key goes in last.)
+function placeKey() {
+  const corner = SMALL.matches ? 'bottomleft' : 'bottomright';
+  map.attributionControl.setPosition(corner);
+  legend.setPosition(corner);
+}
+if (SMALL.matches) placeKey();
 SMALL.addEventListener('change', () => {
-  legend.setPosition(SMALL.matches ? 'bottomleft' : 'bottomright');
+  placeKey();
   renderLegend();
 });
 
@@ -2110,9 +2120,9 @@ function renderDetail(s) {
   v.hidden = false;
   v.innerHTML = `
     <div class="detail-bar">
-      <button class="back" type="button" data-action="back">${ICONS.back}All schools</button>
+      <button class="back" type="button" data-action="back">${ICONS.back}<span class="bar-label">All schools</span></button>
       <span class="bar-name"><span class="pin-num mini${hollowClass(s)}" style="${pinStyle(s)}">${index + 1}</span><span class="bar-title">${esc(s.name)}</span></span>
-      <button class="btn small" type="button" data-action="print" aria-haspopup="dialog" title="Print this school on one sheet, or save it as a PDF">${ICONS.print}Print</button>
+      <button class="btn small" type="button" data-action="print" aria-haspopup="dialog" title="Print this school on one sheet, or save it as a PDF">${ICONS.print}<span class="bar-label">Print</span></button>
     </div>
     <div class="detail-head">
       <div class="detail-title">

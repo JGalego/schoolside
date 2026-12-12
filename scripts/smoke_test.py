@@ -1085,6 +1085,23 @@ def fingers(walk: Walk) -> None:
     walk.ok("with the key clear of the zoom buttons", not side["over"])
     page.context.close()
 
+    # The smallest phone that is still sold, sideways, with Safari's bar taking some of its height.
+    page = walk.open(width=667, height=331, places=True, touch=True, path="#example")
+    page.wait_for_function("document.querySelectorAll('.card').length === 5")
+    lie = """() => { const list = document.querySelector('#sidebar'), box = list.getBoundingClientRect(), map = document.querySelector('#map').getBoundingClientRect();
+      const out = [...list.querySelectorAll('.card, .card *, .tab, .list-actions .btn')].filter((e) => e.getBoundingClientRect().right > box.right + 1).map((e) => e.className || e.tagName);
+      return { away: document.querySelector('.layout').dataset.list === 'away', spill: list.scrollWidth - list.clientWidth, out, list: Math.round(box.width), map: Math.round(map.width), seen: getComputedStyle(list).visibility === 'visible' }; }"""
+    there = page.evaluate(lie)
+    walk.ok(f"on a small phone held sideways nothing spills out of the list ({there['list']}px of it, {there['map']}px of map)" + (f": {', '.join(there['out'][:4])}" if there["out"] else ""), there["spill"] <= 0 and not there["out"] and there["map"] >= 320)
+    page.locator("#side-tab").tap()
+    gone = page.evaluate(lie)
+    walk.ok(f"and a tab on its edge puts the list away, for a map across the screen ({gone['map']}px)", gone["away"] and not gone["seen"] and gone["map"] == 667 and page.get_attribute("#side-tab", "aria-expanded") == "false")
+    page.locator(".school-pin >> nth=0").tap()
+    page.wait_for_selector("#detail-view:not([hidden])")
+    back = page.evaluate(lie)
+    walk.ok("until a school chosen on the map brings it back, with the school's page", not back["away"] and back["seen"] and back["spill"] <= 0)
+    page.context.close()
+
 
 def main() -> int:
     if not (WEB / "data" / "schools.json").is_file():
