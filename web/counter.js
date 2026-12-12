@@ -5,7 +5,7 @@
 // picture from that address, saying which page it was and, if the visitor came from another
 // site, that site's name. No script of GoatCounter's runs here, and what comes after "?" or
 // "#" in an address (where a shared list of schools is) is never sent.
-export const COUNTER = '';
+export const COUNTER = 'https://schoolside.goatcounter.com/count';
 
 const LOCAL = /^(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/;
 

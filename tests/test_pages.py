@@ -226,10 +226,11 @@ def reception_figures(schools, figures):
 def test_the_most_sought_after_primaries_are_ranked_for_london_and_each_borough(schools):
     files = pages.page_files(reception_figures(schools, {100001: (30, 60), 100006: (90, 30), 100003: (61, 60)}), RENTS, SITE)
     london = files["school/most-sought-after/index.html"]
-    assert "2 of 3 London primary schools had more families putting them first than places for September 2026." in london
-    assert london.index("1. Belleville Primary School: 3.0 per place") < london.index("2. St Mary&#x27;s") < london.index("3. Hampstead Parochial")
+    assert "<b>2</b><span>of 3 primary schools had more first choices than places" in london
+    ranked = london[london.index('<ol class="rank">'):london.index("</ol>")]
+    assert ranked.index("Belleville Primary School") < ranked.index("St Mary") < ranked.index("Hampstead Parochial")
     borough = files["school/borough/wandsworth/most-sought-after/index.html"]
-    assert "90 put it first for 30 places" in borough and "Hampstead" not in borough
+    assert "90 for 30" in borough and "3.0×" in borough and "Hampstead" not in borough
     assert 'href="most-sought-after/"' in files["school/borough/wandsworth/index.html"]
     assert "school/borough/southwark/most-sought-after/index.html" not in files  # no figures there
     assert 'href="most-sought-after/"' not in files["school/borough/southwark/index.html"]

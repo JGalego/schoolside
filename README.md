@@ -102,7 +102,7 @@ The site is a Cloudflare Worker with no code of its own: [`wrangler.jsonc`](wran
 
 The build uses `SITE_URL` from the workflow for the generated pages, sitemap and link previews. For a fork, change it, the Worker's name and route in `wrangler.jsonc`, and the canonical and Open Graph URLs in [`web/index.html`](web/index.html) and [`web/map/index.html`](web/map/index.html). Submit the deployed `sitemap.xml` in [Google Search Console](https://search.google.com/search-console) to help search engines find school pages.
 
-**Optional visit counting.** Set `COUNTER` in [`web/counter.js`](web/counter.js) to a [GoatCounter](https://www.goatcounter.com) endpoint such as `https://mycode.goatcounter.com/count`. It sends the page path and referring site via a pixel, without query strings, fragments, cookies, browser storage or a third-party script. Local, automated, Do Not Track and Global Privacy Control visits are excluded.
+**Visit counting.** `COUNTER` in [`web/counter.js`](web/counter.js) is this site's [GoatCounter](https://www.goatcounter.com) endpoint: a fork should put its own there, or empty it to count nothing. It sends the page path and referring site via a pixel, without query strings, fragments, cookies, browser storage or a third-party script. Local, automated, Do Not Track and Global Privacy Control visits are excluded.
 
 ## Your list lives in your browser
 
