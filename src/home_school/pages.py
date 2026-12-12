@@ -6,7 +6,10 @@ previews see little of. The build therefore also writes, from the same data:
     web/school/{urn}/index.html            one school
     web/school/borough/{slug}/index.html   a borough's schools
     web/school/index.html                  the boroughs
+    web/school/most-sought-after/          the primary schools most often put first, across London
+    web/school/borough/{slug}/most-sought-after/   the same for one borough
     web/school/maps/{slug}.svg             London with one borough picked out
+    web/reception/index.html               how and when to apply for a Reception place
     web/sitemap.xml                        all of the above and the app
     web/school/content.json                a hash of them, for scripts/site_changed.py
 
@@ -26,6 +29,7 @@ from html import escape
 from pathlib import Path
 
 from .admissions import council_slug
+from .config import GOVUK_APPLY_URL
 
 PAGES_DIR = "school"
 MANIFEST = "content.json"
@@ -40,6 +44,20 @@ COUNTER_NOTE = 'Visits are counted with <a href="https://www.goatcounter.com">Go
 # Where the footer's donation link goes, as in web/app.js. Emptied, the link is left out.
 DONATE_URL = "https://ko-fi.com/jgalego"
 INTAKES = {"R": "Reception", "7": "Year 7"}
+# The Reception page's year. Every council in London keeps the same dates; change them all each
+# summer, from any council's primary admissions guide. The page reads right after the closing date too.
+RECEPTION = {
+    "year": 2027,
+    "born_from": date(2022, 9, 1),
+    "born_to": date(2023, 8, 31),
+    "closes": date(2027, 1, 15),
+    "offers": date(2027, 4, 16),
+    "preferences": 6,
+}
+RECEPTION_PAGE = "reception/"
+SOUGHT_DIR = "most-sought-after"
+SOUGHT_SHOWN = 10  # schools listed for a borough
+SOUGHT_SHOWN_LONDON = 20
 KM_PER_DEGREE = 111.32
 # The app's icons these pages use, copied from web/icons.js: each is drawn on a 20 by 20 grid.
 ICONS = {
@@ -139,6 +157,19 @@ def description(s: dict) -> str:
     return ". ".join(p for p in parts if p) + "."
 
 
+def page_title(s: dict) -> str:
+    """What a search result calls a school's page: its name, borough and what the page holds."""
+    isi = (s.get("ofsted") or {}).get("inspectorate") == "ISI"
+    holds = ["inspection" if isi else "Ofsted"]
+    if s.get("results"):
+        holds.append("results")
+    if (s.get("admission") or {}).get("summary"):
+        holds.append("admissions")
+    what = f"{', '.join(holds[:-1])} and {holds[-1]}" if len(holds) > 1 else holds[0]
+    where = f", {s['la']}" if s.get("la") else ""
+    return f"{s['name']}{where}: {what} · Schoolside"
+
+
 def _icon(name: str) -> str:
     """One of the app's icons, as inline SVG."""
     kind = "icon solid" if name in FILLED_ICONS else "icon"
@@ -196,10 +227,11 @@ def _support() -> str:
 
 
 def _foot(meta: dict, root: str) -> str:
+    apply = f'<p><a href="{root}{RECEPTION_PAGE}">Applying for Reception in September {RECEPTION["year"]}: dates and how to apply</a></p>\n'
     return f"""</div>
 </main>
 <footer class="wrap">
-{_support()}<p>School details: DfE Get Information about Schools (register of {_text(_day(meta.get('gias_date')) or meta.get('gias_date'))}). Inspections: Ofsted, as at {_text(meta.get('ofsted_as_at'))}. Exam results and applications: DfE. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS; contains OS data © Crown copyright and database right.</p>
+{apply}{_support()}<p>School details: DfE Get Information about Schools (register of {_text(_day(meta.get('gias_date')) or meta.get('gias_date'))}). Inspections: Ofsted, as at {_text(meta.get('ofsted_as_at'))}. Exam results and applications: DfE. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS; contains OS data © Crown copyright and database right.</p>
 <p>Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a>. Schoolside is not run by or for any school, council or government body: check anything that matters with the school or the council.</p>
 <p data-counter-note hidden>{COUNTER_NOTE}</p>
 </footer>
@@ -541,8 +573,7 @@ def school_page(s: dict, *, meta: dict, rents: dict, nearby: list, site: str, lo
         + f'\n<div class="two">\n<div>\n{"".join(main_column)}</div>\n<div>\n{"".join(side_column)}</div>\n</div>\n'
         + around
     )
-    where = f", {s['la']}" if s.get("la") else ""
-    head = _head(title=f"{s['name']}{where} · Schoolside", summary=description(s), url=f"{site}{PAGES_DIR}/{s['urn']}/", site=site, root=root)
+    head = _head(title=page_title(s), summary=description(s), url=f"{site}{PAGES_DIR}/{s['urn']}/", site=site, root=root)
     return head + _top(root, hero) + body + _foot(meta, root)
 
 
@@ -638,16 +669,18 @@ def borough_page(
         tiles, people = _census_tiles(area, census["london"]), _census_cards(name, area, census)
         jumps.append('<li><a href="#census">Who lives here</a></li>')
     figure = london.figure(name, f"../../maps/{slug}.svg", f"A map of London with {name} picked out") if london and name in london.paths else ""
+    sought = f'<p class="actions"><a class="cta" href="{SOUGHT_DIR}/">{_icon("heart")}Most sought-after primary schools</a></p>' if sought_after(schools) else ""
     hero = f"""<div class="intro">
 <p class="crumbs"><a href="../../">London</a></p>
 <h1>Schools in {_text(name)}</h1>
 <p class="lead">{_text(summary)}</p>
 <ul class="chips jumps">{"".join(jumps)}</ul>
+{sought}
 </div>
 {figure}"""
     key = "".join(f'<li><i class="dot {level}"></i>{label}</li>' for level, label in LEVEL_NAMES if any(_level(s) == level for s in schools))
     renting = _card("Renting in the borough", "rent", _rents(name, rents or {}, ""), " wide")
-    head = _head(title=f"Schools in {name} · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/borough/{slug}/", site=site, root=root)
+    head = _head(title=f"Schools in {name}: Ofsted, results and admissions · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/borough/{slug}/", site=site, root=root)
     return head + _top(root, hero) + tiles + f'<ul class="legend" aria-label="What the dots mean">{key}</ul>\n' + "".join(groups) + people + renting + _foot(meta, root)
 
 
@@ -658,16 +691,161 @@ def index_page(boroughs: dict[str, list[dict]], *, meta: dict, site: str, london
     )
     summary = "Every school in London, borough by borough: Ofsted outcomes, exam results, how sought-after each is and the rents around it."
     total = sum(len(m) for m in boroughs.values())
+    anywhere = any(sought_after(m) for m in boroughs.values())
+    sought = f'<a class="ghost" href="{SOUGHT_DIR}/">{_icon("heart")}Most sought-after primary schools</a>' if anywhere else ""
     drawing = f'<div class="atlas">{london.clickable({n: council_slug(n) for n in boroughs})}</div>' if london else ""
     hero = f"""<div class="intro">
 <h1>London schools by borough</h1>
 <p class="lead">{_text(summary)}</p>
 <ul class="chips"><li>{total:,} schools</li><li>{len(boroughs)} boroughs</li></ul>
-<p class="actions"><a class="cta" href="../{MAP_PAGE}">{_icon("map")}Open the map</a></p>
+<p class="actions"><a class="cta" href="../{MAP_PAGE}">{_icon("map")}Open the map</a>{sought}</p>
 </div>
 {drawing}"""
     head = _head(title="London schools by borough · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/", site=site, root="../")
     return head + _top("../", hero) + f'<section class="card wide">\n<h2><span class="badge">{_icon("list")}</span>Choose a borough</h2>\n<ul class="near boroughs">{items}</ul>\n</section>\n' + _foot(meta, "../")
+
+
+# --- the most sought-after primary schools ---------------------------------------------
+
+SOUGHT_NOTE = (
+    "Ranked by how many families put each school first for every place it offered on national offer day. "
+    "This measures demand, not quality, and not your child's chances: those depend on the school's admission rules."
+)
+
+
+def sought_after(schools: list[dict]) -> list[tuple[float, dict, dict]]:
+    """The schools with Reception figures, most first choices per place first: `[(ratio, school, figures)]`."""
+    found = [
+        (d["first_preferences"] / d["places_offered"], s, d)
+        for s in schools
+        for d in s.get("demand") or []
+        if d["entry"] == "R" and d.get("places_offered")
+    ]
+    return sorted(found, key=lambda row: (-row[0], row[1]["name"]))
+
+
+def _oversubscribed(rows: list) -> int:
+    """How many had more families putting them first than places."""
+    return sum(1 for _, _, d in rows if d["first_preferences"] > d["places_offered"])
+
+
+def _ranking(rows: list, root: str, *, borough: bool) -> str:
+    """The ranked schools as a list; `borough` says to name each one's borough."""
+    items = []
+    for rank, (ratio, s, d) in enumerate(rows, 1):
+        faith = s.get("religion") if s.get("religion") not in (None, "None", "Does not apply", "Not applicable") else None
+        detail = " · ".join(p for p in (
+            s.get("la") if borough else None,
+            f"{_number(d['first_preferences'])} put it first for {_number(d['places_offered'])} places",
+            faith,
+            _outcome(s),
+        ) if p)
+        items.append(
+            f'<li><a href="{root}{PAGES_DIR}/{s["urn"]}/"><i class="dot {_level(s)}"></i>'
+            f'<b>{rank}. {_text(s["name"])}: {ratio:.1f} per place</b><span>{_text(detail)}</span></a></li>'
+        )
+    return f'<ul class="near">{"".join(items)}</ul>'
+
+
+def sought_page(name: str, schools: list[dict], *, meta: dict, site: str) -> str:
+    """A borough's most sought-after primary schools."""
+    slug = council_slug(name)
+    root = "../../../../"
+    rows = sought_after(schools)
+    year, over = rows[0][2]["year"], _oversubscribed(rows)
+    shown = rows[:SOUGHT_SHOWN]
+    summary = (
+        f"The primary schools in {name} that most families put first for Reception in September {year}. "
+        f"{over} of {len(rows)} had more first choices than places."
+    )
+    hero = f"""<div class="intro">
+<p class="crumbs"><a href="{root}">London</a> <span>›</span> <a href="../">{_text(name)}</a></p>
+<h1>Most sought-after primary schools in {_text(name)}</h1>
+<p class="lead">{_text(summary)}</p>
+<p class="actions"><a class="cta" href="{root}{MAP_PAGE}">{_icon("map")}Find the schools near your street</a><a class="ghost" href="{root}{PAGES_DIR}/{SOUGHT_DIR}/">{_icon("list")}All of London</a></p>
+</div>"""
+    body = _card("Most first choices per place", "heart", _ranking(shown, root, borough=False), " wide")
+    body += f'<p class="note">{_text(SOUGHT_NOTE)} Figures: DfE, applications and offers.</p>\n'
+    head = _head(
+        title=f"Most sought-after primary schools in {name} · Schoolside",
+        summary=summary,
+        url=f"{site}{PAGES_DIR}/borough/{slug}/{SOUGHT_DIR}/",
+        site=site,
+        root=root,
+    )
+    return head + _top(root, hero) + body + _foot(meta, root)
+
+
+def london_sought_page(boroughs: dict[str, list[dict]], *, meta: dict, site: str) -> str:
+    """London's most sought-after primary schools, and how each borough compares."""
+    root = "../../"
+    by_borough = {name: rows for name, members in sorted(boroughs.items()) if (rows := sought_after(members))}
+    rows = sought_after([s for members in boroughs.values() for s in members])
+    year, over = rows[0][2]["year"], _oversubscribed(rows)
+    shown = rows[:SOUGHT_SHOWN_LONDON]
+    summary = f"{over:,} of {len(rows):,} London primary schools had more families putting them first than places for September {year}."
+    hero = f"""<div class="intro">
+<p class="crumbs"><a href="{root}">London</a></p>
+<h1>London's most sought-after primary schools</h1>
+<p class="lead">{_text(summary)}</p>
+<p class="actions"><a class="cta" href="{root}{MAP_PAGE}">{_icon("map")}Find the schools near your street</a></p>
+</div>"""
+    table = "".join(
+        f'<li><a href="../borough/{council_slug(name)}/{SOUGHT_DIR}/"><b>{_text(name)}</b>'
+        f"<span>{_oversubscribed(found)} of {len(found)} had more first choices than places</span></a></li>"
+        for name, found in by_borough.items()
+    )
+    body = _card("Most first choices per place", "heart", _ranking(shown, root, borough=True), " wide")
+    body += _card("Borough by borough", "list", f'<ul class="near boroughs">{table}</ul>', " wide")
+    body += f'<p class="note">{_text(SOUGHT_NOTE)} Figures: DfE, applications and offers.</p>\n'
+    head = _head(title="London's most sought-after primary schools · Schoolside", summary=summary, url=f"{site}{PAGES_DIR}/{SOUGHT_DIR}/", site=site, root=root)
+    return head + _top(root, hero) + body + _foot(meta, root)
+
+
+# --- applying for Reception ------------------------------------------------------------
+
+
+def reception_page(boroughs: dict[str, list[dict]], *, meta: dict, site: str) -> str:
+    """Who applies, by when and how, with each borough's application and schools."""
+    root = "../"
+    year, closes, offers = RECEPTION["year"], _day(RECEPTION["closes"].isoformat()), _day(RECEPTION["offers"].isoformat())
+    born = f"{_day(RECEPTION['born_from'].isoformat())} and {_day(RECEPTION['born_to'].isoformat())}"
+    summary = f"London primary school applications for September {year} close on {closes}. Who needs to apply, how it works and the schools near you."
+    hero = f"""<div class="intro">
+<p class="crumbs"><a href="{root}">Schoolside</a></p>
+<h1>Applying for a London primary school, September {year}</h1>
+<p class="lead">For children born between {born}. The closing date is <strong>{closes}</strong>.</p>
+<p class="actions"><a class="cta" href="{root}{MAP_PAGE}">{_icon("map")}Find the schools near your street</a></p>
+</div>"""
+    dates = _rows([("Closing date for applications", closes), ("National offer day", offers), ("Schools you can name", f"Up to {RECEPTION['preferences']}")])
+    steps = "".join(f"<li>{_text(step)}</li>" for step in (
+        "Find the schools near you, then read each one's admission rules: distance, brothers and sisters, faith and priority areas differ.",
+        "Visit the ones you are interested in. A school's nursery does not usually give a child priority for Reception.",
+        "Church and other faith schools may also need their own supplementary form, sent to the school.",
+        "Apply through the council where you live, even for schools in another borough.",
+        "Name schools in the order you want them. Schools are not told your order, and naming one higher does not improve your chances there.",
+        "Include at least one school where your child is very likely to get a place.",
+    ))
+    late = (
+        f"<p>Applications made after {closes} without an accepted reason are considered after all those made on time. "
+        "Apply as soon as you can, and ask your council about its waiting lists.</p>"
+    )
+    areas = []
+    for name, members in sorted(boroughs.items()):
+        slug = council_slug(name)
+        links = [f'<a href="{_text(GOVUK_APPLY_URL.format(stage="primary", slug=slug))}" rel="noopener">Apply</a>', f'<a href="{root}{PAGES_DIR}/borough/{slug}/">Schools</a>']
+        if sought_after(members):
+            links.append(f'<a href="{root}{PAGES_DIR}/borough/{slug}/{SOUGHT_DIR}/">Most sought-after</a>')
+        areas.append(f"<tr><th>{_text(name)}</th><td>{' · '.join(links)}</td></tr>")
+    body = (
+        _card("Dates", "check", dates, " wide")
+        + _card("How to apply", "report", f'<ul class="points">{steps}</ul>', " wide")
+        + _card("After the closing date", "route", late, " wide")
+        + _card("Your borough", "list", f"<table>{''.join(areas)}</table>", " wide")
+        + '<p class="note">Check dates and rules with your own council before you rely on them: its guide is the one that counts.</p>\n'
+    )
+    head = _head(title=f"London primary school applications, September {year} · Schoolside", summary=summary, url=f"{site}{RECEPTION_PAGE}", site=site, root=root)
+    return head + _top(root, hero) + body + _foot(meta, root)
 
 
 def sitemap(urls: list[str]) -> str:
@@ -686,9 +864,16 @@ def page_files(payload: dict, rents: dict, site: str, boroughs_map: dict | None 
     nearby = nearest_neighbours(schools)
     london = LondonMap(boroughs_map) if boroughs_map else None
 
-    files = {f"{PAGES_DIR}/index.html": index_page(boroughs, meta=meta, site=site, london=london)}
+    files = {
+        f"{PAGES_DIR}/index.html": index_page(boroughs, meta=meta, site=site, london=london),
+        f"{RECEPTION_PAGE}index.html": reception_page(boroughs, meta=meta, site=site),
+    }
+    if any(sought_after(members) for members in boroughs.values()):
+        files[f"{PAGES_DIR}/{SOUGHT_DIR}/index.html"] = london_sought_page(boroughs, meta=meta, site=site)
     for name, members in boroughs.items():
         files[f"{PAGES_DIR}/borough/{council_slug(name)}/index.html"] = borough_page(name, members, meta=meta, site=site, rents=rents, london=london, census=census)
+        if sought_after(members):
+            files[f"{PAGES_DIR}/borough/{council_slug(name)}/{SOUGHT_DIR}/index.html"] = sought_page(name, members, meta=meta, site=site)
         if london and name in london.paths:
             files[f"{PAGES_DIR}/maps/{council_slug(name)}.svg"] = london.locator(name)  # one drawing, shared by the borough's pages
     for s in schools:

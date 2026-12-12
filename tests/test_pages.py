@@ -45,7 +45,7 @@ def test_every_school_and_borough_has_a_page_and_the_sitemap_lists_them(payload)
 
 def test_a_school_page_says_what_the_app_says(payload):
     page = pages.page_files(payload, RENTS, SITE)["school/100007/index.html"]
-    assert "<title>Graveney School, Wandsworth · Schoolside</title>" in page
+    assert "<title>Graveney School, Wandsworth: Ofsted, results and admissions · Schoolside</title>" in page
     assert f'<link rel="canonical" href="{SITE}school/100007/">' in page
     assert f'<meta property="og:image" content="{SITE}preview.png">' in page
     assert 'href="../../map/#school-100007"' in page  # into the app
@@ -156,7 +156,10 @@ def test_every_page_offers_a_way_to_donate(payload):
 
 
 def test_relative_links_all_lead_somewhere(payload):
-    files = pages.page_files(payload, RENTS, SITE)
+    check_links(pages.page_files(payload, RENTS, SITE))
+
+
+def check_links(files):
     committed = {"", "map/index.html", "favicon.svg", "school.css", "counter.js"}
     for path, body in files.items():
         if not path.endswith(".html"):
@@ -209,3 +212,42 @@ def test_writing_replaces_the_pages_of_the_last_build(tmp_path, schools):
     pages.write_pages(tmp_path, payload_for(schools[1:]), RENTS, SITE)
     assert not (tmp_path / "school" / "100001").exists()  # a school that closed does not linger
     assert not (tmp_path / "school.tmp").exists()
+
+
+def reception_figures(schools, figures):
+    made = payload_for(schools)
+    for s in made["schools"]:
+        if s["urn"] in figures:
+            first, places = figures[s["urn"]]
+            s["demand"] = [{"entry": "R", "year": 2026, "first_preferences": first, "places_offered": places, "all_preferences": first}]
+    return made
+
+
+def test_the_most_sought_after_primaries_are_ranked_for_london_and_each_borough(schools):
+    files = pages.page_files(reception_figures(schools, {100001: (30, 60), 100006: (90, 30), 100003: (61, 60)}), RENTS, SITE)
+    london = files["school/most-sought-after/index.html"]
+    assert "2 of 3 London primary schools had more families putting them first than places for September 2026." in london
+    assert london.index("1. Belleville Primary School: 3.0 per place") < london.index("2. St Mary&#x27;s") < london.index("3. Hampstead Parochial")
+    borough = files["school/borough/wandsworth/most-sought-after/index.html"]
+    assert "90 put it first for 30 places" in borough and "Hampstead" not in borough
+    assert 'href="most-sought-after/"' in files["school/borough/wandsworth/index.html"]
+    assert "school/borough/southwark/most-sought-after/index.html" not in files  # no figures there
+    assert 'href="most-sought-after/"' not in files["school/borough/southwark/index.html"]
+    assert f"{SITE}school/borough/wandsworth/most-sought-after/" in files["sitemap.xml"]
+    check_links(files)
+
+
+def test_without_figures_there_is_no_ranking(schools):
+    files = pages.page_files(payload_for(schools), RENTS, SITE)
+    assert not [f for f in files if "most-sought-after" in f]
+
+
+def test_the_reception_page_gives_the_dates_and_each_borough_to_apply_to(schools):
+    files = pages.page_files(payload_for(schools), RENTS, SITE)
+    page = files["reception/index.html"]
+    assert "born between 1 September 2022 and 31 August 2023" in page
+    assert "15 January 2027" in page and "16 April 2027" in page
+    assert 'href="https://www.gov.uk/apply-for-primary-school-place/wandsworth"' in page
+    assert 'href="../school/borough/wandsworth/"' in page
+    assert f"<loc>{SITE}reception/</loc>" in files["sitemap.xml"]
+    assert 'href="../../reception/"' in files["school/100007/index.html"]

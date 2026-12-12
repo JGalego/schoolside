@@ -134,3 +134,13 @@ def test_cloudflare_settings_files_are_not_compared(tmp_path, live):
     built = make_site(tmp_path / "built")
     (built / "_headers").write_text("/*\n  Access-Control-Allow-Origin: *\n")
     assert site_changed.differences(url, built) == []
+
+
+def test_robots_rules_the_host_adds_to_are_not_a_change(tmp_path, live):
+    root, url = live
+    built = make_site(tmp_path / "built")
+    (built / "robots.txt").write_text("Sitemap: https://example.test/sitemap.xml\n")
+    (root / "robots.txt").write_text("# the host's own rules\n\nSitemap: https://example.test/sitemap.xml\n")
+    assert site_changed.differences(url, built) == []
+    (built / "robots.txt").write_text("Sitemap: https://example.test/other.xml\n")
+    assert site_changed.differences(url, built) == ["changed: robots.txt"]

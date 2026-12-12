@@ -32,6 +32,8 @@ HASHED = {API_PREFIX: API_INDEX, PAGES_PREFIX: PAGES_MANIFEST}
 STAMPED_FILES = {"data/schools.json", API_INDEX}  # the files that record when they were built
 # Read by Cloudflare as settings and never served, so they can never match the live site.
 NOT_SERVED = {"_headers"}
+# Cloudflare serves these with text of its own added, so the live copy only has to contain ours.
+ADDED_TO = {"robots.txt"}
 
 
 def normalise(rel: str, body: bytes) -> bytes:
@@ -73,6 +75,8 @@ def differences(base_url: str, web_dir: Path, get=fetch) -> list[str]:
         live = get(f"{base}/{rel}?nocache={nonce}")
         if live is None:
             reasons.append(f"not on the live site: {rel}")
+        elif rel in ADDED_TO and path.read_bytes().strip() in live:
+            continue
         elif normalise(rel, live) != normalise(rel, path.read_bytes()):
             reasons.append(f"changed: {rel}")
     return reasons

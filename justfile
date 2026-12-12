@@ -29,7 +29,7 @@ test:
 # Delete downloaded data and the generated web/data/ and web/api/ (your school list lives in your browser, so it is kept)
 clean-cache:
     rm -f data/london_schools.json data/ofsted_london.json data/rents_london.json
-    rm -rf data/raw web/data web/api web/school web/sitemap.xml
+    rm -rf data/raw web/data web/api web/school web/reception web/sitemap.xml
 
 # Check that the data on the live site are current (pass another address to check that instead)
 freshness url="https://schoolside.co.uk":

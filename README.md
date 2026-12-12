@@ -30,7 +30,7 @@ Schoolside is a static web app for house-hunting around London schools. [Open th
 
 On a phone the map fills the screen, the list sits in a sheet that you pull up or down, and pins that would cover one another are nudged apart. The pages and the map turn dark when your system does; printouts stay white.
 
-School and borough pages work without JavaScript. Borough pages compare local 2021 Census figures for age, households and housing with London as a whole. Legacy school and shortlist links still redirect to the map. The app's **Feedback** form opens a GitHub issue; anonymous submissions require the [relay](worker/README.md).
+[Applying for Reception](https://schoolside.co.uk/reception/) and [the most sought-after primary schools](https://schoolside.co.uk/school/most-sought-after/), for London and each borough, are built from the same data; the Reception dates are set each summer in [`pages.py`](src/home_school/pages.py) and on the front page. School and borough pages work without JavaScript. Borough pages compare local 2021 Census figures for age, households and housing with London as a whole. Legacy school and shortlist links still redirect to the map. The app's **Feedback** form opens a GitHub issue; anonymous submissions require the [relay](worker/README.md).
 
 ## API
 

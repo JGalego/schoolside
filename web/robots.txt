@@ -1,0 +1,5 @@
+# Cloudflare adds its own rules above these when it serves this file.
+User-agent: *
+Allow: /
+
+Sitemap: https://schoolside.co.uk/sitemap.xml
