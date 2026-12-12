@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Places, placeAt, searchPlaces } from '../../web/places.js';
+import { Places, placeAt, pinnedPlace, postcodeNear, searchPlaces } from '../../web/places.js';
 import { memoryStorage } from './fixtures.mjs';
 
 const reply = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
@@ -31,6 +31,21 @@ test('a dropped pin is named after the nearest postcode, or still works without 
   assert.equal(named.name, 'Pin near SE1 9RT');
   const bare = await placeAt(51.5, -0.09, { fetchFn: async () => Promise.reject(new Error('offline')) });
   assert.deepEqual(bare, { name: 'Pinned spot', detail: '51.5000, -0.0900', lat: 51.5, lng: -0.09 });
+});
+
+test('a pin is a place named after its postcode, or after where it is', () => {
+  assert.deepEqual(pinnedPlace(51.5, -0.09, { postcode: 'SE1 9RT', district: 'Southwark' }), { name: 'Pin near SE1 9RT', detail: 'Southwark', lat: 51.5, lng: -0.09 });
+  assert.deepEqual(pinnedPlace(51.5, -0.09, null), { name: 'Pinned spot', detail: '51.5000, -0.0900', lat: 51.5, lng: -0.09 });
+});
+
+test('the nearest postcode to a point, or nothing when there is none or the lookup fails', async () => {
+  let url;
+  const found = await postcodeNear(51.5, -0.09, { fetchFn: async (u) => ((url = u), reply({ result: [{ postcode: 'SE1 9RT', admin_district: 'Southwark' }] })) });
+  assert.deepEqual(found, { postcode: 'SE1 9RT', district: 'Southwark' });
+  assert.match(url, /postcodes\.io\/postcodes\?lon=-0\.09&lat=51\.5&limit=1$/);
+  assert.equal(await postcodeNear(51.5, -0.09, { fetchFn: async () => reply({ result: null }) }), null);
+  assert.equal(await postcodeNear(51.5, -0.09, { fetchFn: async () => reply({}, 500) }), null);
+  assert.equal(await postcodeNear(51.5, -0.09, { fetchFn: async () => Promise.reject(new Error('offline')) }), null);
 });
 
 test('home and work are kept, and damaged storage is ignored', () => {

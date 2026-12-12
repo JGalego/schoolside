@@ -188,11 +188,7 @@ input:disabled { background: var(--line-2); }
 .suggestion-empty { padding: 10px; color: var(--muted); }
 
 /* --- commute --- */
-.commute-panel > details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 0 12px; }
-.commute-panel > details > summary { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
-.c-title { font-weight: 650; }
-.c-status { flex: 1; min-width: 0; color: var(--muted); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.commute-panel > details[open] > summary .c-status { visibility: hidden; } /* the rows below say it */
+.commute-panel .hint { margin: 0 0 10px; }
 .place { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 /* The same square, gold-edged badge as the pin on the map. */
 .place-badge { flex: none; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--slate); color: #fff; border: 2px solid #f2b84b; }
@@ -232,8 +228,16 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .import textarea { margin-bottom: 8px; font-size: 14px; }
 .import-results { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 
-/* Find schools on the map: filters for the "every London school" layer, and the nearest matches. */
-.find { margin-top: 8px; }
+/* The list view's three tabs; they stay in view while the list under them scrolls. */
+.tabs { position: sticky; top: 0; z-index: 5; display: flex; margin: 6px 0 0; padding: 0 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 6px 10px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; cursor: pointer; font: 650 14.5px/1.2 var(--font); color: var(--muted); }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--link); border-bottom-color: var(--accent); }
+.tab-count { min-width: 19px; padding: 1px 6px; border-radius: 999px; background: var(--l0-bg); color: var(--ink-2); font-size: 12.5px; font-weight: 700; }
+.tab[aria-selected="true"] .tab-count { background: var(--accent); color: #fff; }
+[role="tabpanel"][hidden] { display: none; }
+
+/* Explore: filters for the "every London school" layer, and the nearest matches. */
 .find-street { margin-top: 10px; }
 .find-street .searchbox input { padding: 8px 10px 8px 36px; font-size: 15px; box-shadow: none; }
 .find-street .search-icon { top: 10px; }
@@ -246,6 +250,9 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .find-phases { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
 .toggle { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px; font-size: 13.5px; cursor: pointer; color: var(--ink-2); }
 .toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.more-filters { margin-top: 12px; }
+.more-filters > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--link); font-weight: 550; font-size: 14px; }
+.more-filters[open] > summary { margin-bottom: 10px; }
 .find .control { flex: 1 1 128px; min-width: 0; }
 .find .control select { width: 100%; }
 .find select:disabled { background: var(--line-2); color: var(--muted); cursor: not-allowed; }
@@ -331,18 +338,26 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
 
 /* --- detail view --- */
-.detail-head { padding: 12px 18px 14px; border-bottom: 1px solid var(--line); }
-.detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* The bar at the top of a school's page stays in view; once the title has scrolled away it carries the name. */
+.detail-bar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.detail-bar .back { margin-right: auto; }
+.detail-bar .bar-name { display: none; flex: 1; min-width: 0; align-items: center; gap: 8px; font-weight: 650; font-size: 14.5px; }
+.detail-bar.titled .bar-name { display: flex; }
+.detail-bar.titled .back { margin-right: 0; }
+.bar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-num.mini { flex: none; width: 22px; height: 22px; font-size: 12px; border-width: 1.5px; }
+.detail-head { padding: 14px 18px 14px; border-bottom: 1px solid var(--line); }
 .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--link); cursor: pointer; padding: 0; font-weight: 550; font-size: 14px; }
-.detail-title { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; }
+.detail-title { display: flex; gap: 10px; align-items: flex-start; }
 .detail-title h2 { font-size: 20px; line-height: 1.25; }
+.map-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.map-links .icon { width: 16px; height: 16px; }
 .facts { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
 .facts.muted { margin-top: 2px; font-size: 13.5px; color: var(--muted); }
 .address { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; }
 .links a { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 550; text-decoration: none; }
 .links a:hover { text-decoration: underline; }
-.links.gov { align-items: center; gap: 4px 7px; margin-top: 6px; }
 /* A service's own icon beside a link to it. */
 .portal-name { display: inline-flex; align-items: center; gap: 6px; }
 .portal small { display: inline-flex; align-items: center; gap: 4px; }
@@ -353,7 +368,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .compare summary { cursor: pointer; }
 .compare label { display: block; padding: 3px 0; }
 /* A school's page: sections that fold to one line, with the gist on that line while shut. */
-.section { border-bottom: 1px solid var(--line); }
+.section { border-bottom: 1px solid var(--line); scroll-margin-top: 52px; }
 .section > summary { display: flex; align-items: center; gap: 10px; padding: 13px 18px; }
 .section > summary:hover { background: var(--hover); }
 .section h3 { font-size: 15px; flex: none; }
@@ -361,6 +376,8 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .section[open] > summary .gist { visibility: hidden; }
 .section-body { padding: 0 18px 16px; }
 .section h4 { font-size: 14px; color: var(--ink-2); margin: 14px 0 8px; }
+.earlier { margin-top: 12px; }
+.earlier > summary { cursor: pointer; color: var(--link); font-weight: 550; font-size: 14px; }
 
 .headline { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
 .headline .big { font-size: 16px; font-weight: 650; }
@@ -446,6 +463,28 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 }
 .map-btn::-webkit-details-marker { display: none; }
 .map-btn:hover { background: var(--surface); box-shadow: 0 1px 3px rgba(16,24,40,.12), 0 2px 6px rgba(16,24,40,.12); }
+/* The top left of the map holds the Layers menu and the Map / Satellite switch side by side. */
+.leaflet-top.leaflet-left { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0 0 10px; }
+.leaflet-top.leaflet-left .leaflet-control { float: none; clear: none; margin: 0; }
+.map-basemap { border: 0; background: var(--float); box-shadow: var(--shadow); font-family: var(--font); }
+.map-basemap .seg-btn { padding: 7px 11px; font: 600 13.5px/1.3 var(--font); }
+.map-basemap .seg-btn:not([aria-pressed="true"]):hover { background: var(--surface); }
+.map-nav a { display: grid; place-items: center; }
+.map-nav a .icon { width: 18px; height: 18px; }
+.map-nav a.leaflet-disabled { opacity: .45; cursor: default; }
+/* The hand over a borough (which fills the map under it) is the grabbing one, as over bare map. */
+#map.over-area canvas.leaflet-interactive { cursor: grab; }
+#map.over-area.leaflet-dragging canvas.leaflet-interactive { cursor: grabbing; }
+/* The menu at a right-click. */
+.here-popup .leaflet-popup-content { margin: 12px; }
+.here { display: flex; flex-direction: column; gap: 8px; font-family: var(--font); }
+.here-where { min-height: 1.3em; }
+.here-row { display: flex; gap: 6px; }
+.here-row .btn { flex: 1; justify-content: center; }
+.here-links { display: flex; gap: 16px; font-size: 13.5px; font-weight: 550; }
+/* Aerial photographs keep their own colours, and what is written over them is light with a dark halo. */
+#map.satellite .leaflet-tile-pane { filter: none; }
+#map.satellite .borough-label span { color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 6px #000; }
 .map-layers { font-family: var(--font); }
 .map-layers .count { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
 .map-menu { margin-top: 6px; min-width: 220px; padding: 6px; display: flex; flex-direction: column; background: var(--float); border-radius: 10px; box-shadow: var(--shadow-lg); }
@@ -511,7 +550,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
   .key-body { width: 296px; max-width: calc(100vw - 20px); max-height: max(80px, calc(100dvh - var(--sheet, 50dvh) - 210px)); } /* clear of the zoom buttons */
   .map-wrap { grid-row: 1; }
   .map-wrap .leaflet-bottom { bottom: 12px; } /* the sheet's rounded top covers that much */
-  .layout[data-sheet="full"] :is(.key, .leaflet-control-zoom) { display: none; } /* a strip of map has no room for them */
+  .layout[data-sheet="full"] :is(.key, .leaflet-control-zoom, .map-nav) { display: none; } /* a strip of map has no room for them */
   .sidebar { grid-row: 2; position: relative; z-index: 1001; margin-top: -12px; border-right: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(16, 24, 40, .16); overscroll-behavior: contain; }
   .sheet-handle { display: flex; position: sticky; top: 0; z-index: 1500; flex: none; align-items: center; justify-content: center; width: 100%; height: 30px; padding: 0; border: 0; background: var(--bg); cursor: grab; touch-action: none; }
   .sheet-handle::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: var(--line-strong); }

@@ -153,17 +153,18 @@ def record(url: str, raw_dir: Path) -> tuple[Path, float]:
         glide(page.locator('[data-colour="ofsted"]'))
         pause(250)
 
-        # 4. Drill down into a school: Ofsted grades, then admissions (folded until opened).
+        # 4. Drill down into a school: Ofsted grades, then admissions (one section is open at a time).
         glide(page.locator(".card", has_text="Belleville"))
         page.wait_for_selector("#ofsted")
         pause(800)
         glide(page.locator('[data-section="admissions"] > summary'))
         page.wait_for_selector("#admissions")
-        scroll_sidebar(400, step=100)
+        scroll_sidebar(300, step=100)
         pause(600)
 
         # 5. Property search: sold prices around the school, filters, then renting.
-        scroll_sidebar(500, step=100)
+        glide(page.locator('[data-section="homes"] > summary'))
+        scroll_sidebar(400, step=100)
         page.wait_for_selector("#sales .type-chart", timeout=60000)
         pause(700)
         page.select_option("#h-beds", "3")

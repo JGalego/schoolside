@@ -176,12 +176,14 @@ def outside_world(route: Route) -> None:
     host = urlsplit(request.url).hostname or ""
     if host in ("127.0.0.1", "localhost", "unpkg.com"):
         route.continue_()
-    elif host.endswith("tile.openstreetmap.org"):
+    elif host.endswith("tile.openstreetmap.org") or host == "server.arcgisonline.com":
         route.fulfill(status=200, content_type="image/png", body=BLANK_PNG)
     elif host == "api.tfl.gov.uk" or (TFL_RELAY and request.url.startswith(f"{TFL_RELAY}/tfl/")):
         route.fulfill(status=200, json=tfl_journeys(request.url), headers={"Access-Control-Allow-Origin": "*"})
     elif host == "api.postcodes.io" and request.method == "POST":
         route.fulfill(status=200, json=nearby_postcodes(request.post_data or "{}"), headers={"Access-Control-Allow-Origin": "*"})
+    elif host == "api.postcodes.io" and request.method == "GET" and urlsplit(request.url).path == "/postcodes":
+        route.fulfill(status=200, json={"result": [{"postcode": "SW17 9BU", "admin_district": "Wandsworth"}]}, headers={"Access-Control-Allow-Origin": "*"})
     elif host == "photon.komoot.io":
         route.fulfill(status=200, json=street_search(), headers={"Access-Control-Allow-Origin": "*"})
     elif host == "landregistry.data.gov.uk":
@@ -346,10 +348,12 @@ def dark(walk: Walk) -> None:
     swatches = page.eval_on_selector_all(".key-lines .line-key", "els => els.map(e => e.style.backgroundColor || e.style.background)")
     walk.ok("the Tube lines keep TfL's colours in the dark", "rgb(0, 0, 0)" in swatches and "rgb(0, 54, 136)" in swatches)
     page.click(".card >> nth=0")
-    page.wait_for_selector(".sale")
-    page.click("[data-section='admissions'] > summary")
-    page.click("[data-section='results'] > summary")
-    walk.readable(page, "a school's panel in the dark")
+    for section in ("ofsted", "admissions", "results", "homes"):  # one section is open at a time; homes last, for the key's sold-price scale
+        if section != "ofsted":
+            page.click(f"[data-section='{section}'] > summary")
+        if section == "homes":
+            page.wait_for_selector(".sale")
+        walk.readable(page, f"a school's {section} in the dark")
     page.emulate_media(color_scheme="light")
     page.wait_for_function(f"{tiles}.includes('sepia')")
     page.wait_for_function("document.querySelector('.ramp i')?.style.background.includes('191, 143, 211')")  # the script redraws a moment later
@@ -399,10 +403,14 @@ def first_visit(walk: Walk) -> None:
     page.wait_for_selector("#detail-view:not([hidden]) [data-section='ofsted']")
     sections = page.eval_on_selector_all("#detail-view [data-section]", "els => els.map(e => e.dataset.section)")
     walk.ok("a school opens with its sections", sections == ["ofsted", "results", "commute", "admissions", "homes", "notes"])
+    walk.ok("Ofsted is the section that is open", page.locator("#detail-view details.section[open]").evaluate_all("els => els.map(e => e.dataset.section)") == ["ofsted"])
     page.click("[data-section='admissions'] > summary")
     walk.ok("admissions shows the application figures", page.locator("#admissions .demand .stat").count() == 3)
+    walk.ok("and opening it shuts the one before", page.locator("#detail-view details.section[open]").count() == 1 and not page.evaluate("document.querySelector('[data-section=ofsted]').open"))
     page.click("[data-section='results'] > summary")
     walk.ok("results shows the exam figures", page.locator("#results .stat").count() == 3 and "London's middle" in page.inner_text("#results"))
+    walk.ok("sold prices are not fetched until the homes section is opened", page.locator(".sale").count() == 0)
+    page.click("[data-section='homes'] > summary")
     page.wait_for_selector(".sale")
     walk.ok("sold prices are listed and mapped", page.locator(".sale").count() == 4)
     walk.ok("sales at one postcode share a dot", "4 sales at 3 postcodes" in page.inner_text(".sales-bar"))
@@ -443,8 +451,10 @@ def discover(walk: Walk) -> None:
     page.click("[data-phase='Secondary']")
     painted = "getComputedStyle(document.querySelector(\"[data-phase='%s']\")).backgroundColor"
     walk.ok("a chosen kind of school looks chosen", page.evaluate(painted % "Secondary") != page.evaluate(painted % "Primary"))
+    page.click(".more-filters summary")
     page.select_option("[data-find='gender']", "Girls")
     page.wait_for_selector("[data-find-act='clear']")
+    walk.ok("filters that are folded away still say how many are on", page.inner_text("#more-count") == "1")
     shown, total = page.evaluate(counts)
     walk.ok(f"filters narrow them down ({shown} secondary schools for girls)", 0 < shown < 200)
     walk.ok("the key says the map is filtered", page.locator(".key-note").count() == 1)
@@ -455,14 +465,14 @@ def discover(walk: Walk) -> None:
     page.context.close()
 
     page = walk.open(places=True)
-    page.click("#find summary")
+    page.click("#tab-find")
     page.select_option("[data-find='within']", "2")
     page.wait_for_selector("#find-results li")
     rows = page.locator("#find-results li").count()
     walk.ok(f"with a home pin the nearest schools are listed ({rows})", 1 <= rows <= 8)
     page.click("#find-results [data-add] >> nth=0")
-    page.wait_for_selector(".card")
-    walk.ok("one click adds a school from that list", page.locator("#find-results li .chip").count() == 1)
+    page.wait_for_selector("#tab-count:not([hidden])")
+    walk.ok("one click adds a school from that list, and the shortlist tab counts it", page.locator("#find-results li .chip").count() == 1 and page.inner_text("#tab-count") == "1")
     page.click("#find-results .find-name >> nth=1")
     page.wait_for_selector(".leaflet-popup .popup-name")
     walk.ok("a name in the list opens that school on the map", page.locator(".leaflet-popup .btn").count() == 1)
@@ -472,7 +482,7 @@ def discover(walk: Walk) -> None:
 def street(walk: Walk) -> None:
     print("Schools near a street")
     page = walk.open()
-    page.click("#find summary")
+    page.click("#tab-find")
     page.fill("#find-street", "Example Road")
     page.wait_for_selector("#find-street-list .suggestion")
     walk.ok("typing a street suggests it", "Example Road" in page.inner_text("#find-street-list"))
@@ -492,7 +502,7 @@ def street(walk: Walk) -> None:
     page.context.close()
 
     page = walk.open(places=True)
-    page.click("#find summary")
+    page.click("#tab-find")
     page.wait_for_selector("#find-results li")
     page.fill("#find-street", "Example Road")
     page.wait_for_selector("#find-street-list .suggestion")
@@ -504,18 +514,129 @@ def street(walk: Walk) -> None:
     page.context.close()
 
 
+def tabs(walk: Walk) -> None:
+    print("The tabs")
+    page = walk.open()
+    walk.ok("a visit starts at the shortlist", page.get_attribute("#tab-list", "aria-selected") == "true" and page.is_visible("#pane-list") and page.is_hidden("#pane-find"))
+    page.focus("#tab-list")
+    page.keyboard.press("ArrowRight")
+    walk.ok("the arrow keys move between tabs", page.get_attribute("#tab-find", "aria-selected") == "true" and page.is_visible("#pane-find") and page.is_hidden("#pane-list"))
+    page.keyboard.press("End")
+    walk.ok("End goes to the last", page.get_attribute("#tab-commute", "aria-selected") == "true" and page.is_visible("#commute-panel"))
+    page.keyboard.press("ArrowRight")
+    walk.ok("and the tabs go round", page.get_attribute("#tab-list", "aria-selected") == "true")
+    walk.ok("home and work can be set before there is a school", page.locator("#commute-panel .place").count() == 2 and not page.evaluate("document.querySelector('#commute-panel').hidden"))
+    page.click("#browse-btn")
+    walk.ok("Browse the map goes to Explore, with the schools on the map", page.get_attribute("#tab-find", "aria-selected") == "true" and page.inner_text("#layers-count") == "1")
+    page.click("#tab-list")
+    page.click("#example-btn")
+    page.wait_for_function("document.querySelectorAll('.card').length === 5")
+    walk.ok("the shortlist tab counts the schools", page.inner_text("#tab-count") == "5")
+    page.click(".card >> nth=0")
+    page.click("[data-section='commute'] > summary")
+    page.click("[data-act='places']")
+    page.wait_for_selector("#pane-commute:not([hidden])")
+    walk.ok("'Set home and work' on a school's page opens the commute tab at the first box", page.evaluate("document.activeElement.id") == "place-home")
+    page.context.close()
+
+
+def map_tools(walk: Walk) -> None:
+    print("Moving around the map")
+    page = walk.open(places=True)
+    walk.add_list(page, 3)
+    tiles = "[...document.querySelectorAll('#map .leaflet-tile-pane img')].map((img) => img.src)"
+    walk.ok("the map starts as a street map", page.get_attribute(".map-basemap [data-base='map']", "aria-pressed") == "true" and page.locator("#map.satellite").count() == 0)
+    page.click(".card >> nth=0")
+    page.wait_for_selector("path[stroke-dasharray]")
+    street_ink = page.get_attribute("path[stroke-dasharray]", "stroke")
+    page.click(".map-basemap [data-base='satellite']")
+    page.wait_for_function(f"{tiles}.some((src) => src.includes('World_Imagery'))")
+    walk.ok("Satellite swaps in the aerial photographs, with Esri credited", page.locator("#map.satellite").count() == 1 and "Esri" in page.inner_text(".leaflet-control-attribution"))
+    walk.ok("and lets the street tiles go", not any("openstreetmap" in src for src in page.evaluate(tiles)))
+    walk.ok("photographs keep their colours, unlike the washed-out map", page.evaluate("getComputedStyle(document.querySelector('#map .leaflet-tile-pane')).filter") == "none")
+    walk.ok("what is drawn on them changes to light ink", page.get_attribute("path[stroke-dasharray]", "stroke") != street_ink)
+    page.reload()
+    page.wait_for_selector("#status.ready")  # (the school is still open, so the search box is not on show)
+    walk.ok("the choice is remembered", page.locator("#map.satellite").count() == 1 and page.get_attribute(".map-basemap [data-base='satellite']", "aria-pressed") == "true")
+    page.click(".map-basemap [data-base='map']")
+    page.wait_for_function(f"{tiles}.some((src) => src.includes('openstreetmap'))")
+    walk.ok("and the street map comes back", page.locator("#map.satellite").count() == 0 and page.evaluate("getComputedStyle(document.querySelector('#map .leaflet-tile-pane')).filter") != "none")
+
+    page.wait_for_selector(".map-links")  # (the school is still open after the reload)
+    links = page.eval_on_selector_all(".map-links a", "els => els.map((a) => [a.href, a.target, a.rel])")
+    walk.ok("a school's page links to it in Google Maps, Street View and Directions", len(links) == 3 and all(h.startswith("https://www.google.com/maps/") and t == "_blank" and "noopener" in r for h, t, r in links))
+    walk.ok("the school is found by name, not just by a pin", "Graveney" in links[0][0] and "query=" in links[0][0])
+    walk.ok("directions start from home when one is set", "origin=51.431300" in links[2][0] and "travelmode=transit" in links[2][0])
+
+    page.click("[data-nav='reset']")  # to have the view settled on the school before it is moved
+    page.wait_for_timeout(700)
+    here = page.get_attribute("[data-nav='google']", "href")
+    walk.ok("the map has a button for this view in Google Maps", here.startswith("https://www.google.com/maps/@?api=1&map_action=map&center=") and "zoom=" in here)
+    box = page.eval_on_selector("#map", "e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }")
+    cx, cy = box[0] + box[2] / 2, box[1] + box[3] / 2
+    page.mouse.move(cx, cy)
+    page.mouse.down()
+    page.mouse.move(cx + 160, cy + 90, steps=8)
+    page.mouse.up()
+    page.wait_for_function("(old) => document.querySelector('[data-nav=google]').href !== old", arg=here)
+    walk.ok("dragging the map moves it, and the Google Maps button follows", page.get_attribute("[data-nav='google']", "href") != here)
+    page.click("[data-nav='reset']")
+    page.wait_for_timeout(900)  # the map glides back
+    view = lambda url: [float(n) for n in re.search(r"center=([-\d.]+)%2C([-\d.]+)&zoom=(\d+)", url).groups()]
+    walk.ok("the recentre button brings the school back", all(abs(a - b) < 1e-4 for a, b in zip(view(page.get_attribute("[data-nav='google']", "href")), view(here))))
+    page.click(".map-basemap [data-base='satellite']")
+    walk.ok("and Google Maps is opened on satellite when the map is", "basemap=satellite" in page.get_attribute("[data-nav='google']", "href"))
+    page.click(".map-basemap [data-base='map']")
+
+    page.click(".map-layers summary")
+    page.check("#toggle-boroughs")
+    page.keyboard.press("Escape")
+    page.wait_for_function("document.querySelector('.leaflet-control-attribution').textContent.includes('Boroughs')")  # the outlines have loaded
+    page.mouse.move(cx + 100, cy + 20)  # away from the school's pin, which is at the middle
+    page.mouse.move(cx + 140, cy + 60, steps=6)
+    page.wait_for_selector("#map.over-area")
+    walk.ok("over a borough the cursor is still the hand that grabs the map", page.evaluate("getComputedStyle(document.querySelector('#map canvas.leaflet-interactive')).cursor") == "grab")
+    page.click(".map-layers summary")
+    page.uncheck("#toggle-boroughs")
+    page.keyboard.press("Escape")
+
+    before = page.get_attribute("[data-directions]", "href")
+    page.mouse.click(cx - 200, cy + 150, button="right")  # (the key covers the bottom right)
+    page.wait_for_selector(".here")
+    page.click("[data-here='home']")
+    page.wait_for_function("(old) => document.querySelector('[data-directions]').href !== old", arg=before)
+    walk.ok("moving home moves where Directions start from", "origin=51.431300" not in page.get_attribute("[data-directions]", "href"))
+
+    page.click("[data-action='back']")
+    page.mouse.click(cx + 120, cy - 100, button="right")
+    page.wait_for_selector(".here")
+    page.wait_for_function("document.querySelector('.here-where').textContent.includes('SW17 9BU')")
+    walk.ok("a right-click says what is there, and offers Google Maps and Street View", all(w in page.inner_text(".here") for w in ("Wandsworth", "Schools near here", "Google Maps", "Street View")))
+    walk.ok("Street View opens at that very spot", "map_action=pano" in page.get_attribute(".here-links a >> nth=1", "href"))
+    page.click("[data-here='schools']")
+    page.wait_for_selector("#pane-find:not([hidden]) .spot-name")
+    walk.ok("'Schools near here' lists them, named by postcode", "SW17 9BU" in page.inner_text("#find-spot") and page.locator("#find-results li").count() >= 1 and page.locator(".spot-pin").count() == 1)
+    page.mouse.click(cx - 150, cy + 80, button="right")
+    page.wait_for_selector(".here")
+    page.click("[data-here='work']")
+    page.click("#tab-commute")
+    walk.ok("'Set as work' puts the work pin there", "Pin near SW17 9BU" in page.inner_text(".place[data-kind='work']"))
+    page.context.close()
+
+
 def commute(walk: Walk) -> None:
     print("The commute")
     page = walk.open(places=True)
     asked: list[str] = []
     page.on("request", lambda r: "/Journey/JourneyResults/" in r.url and asked.append(r.url))
     walk.add_list(page, 3)
-    if not page.evaluate("document.querySelector('#commute-panel details').open"):
-        page.click("#commute-panel details > summary")
+    page.click("#tab-commute")
     page.click("[data-rank]")
     page.wait_for_function("document.querySelectorAll('.card-commute').length >= 3")
-    walk.ok("ranking writes a time on every card and sorts the list", page.is_visible("#sort-bar"))
+    page.click("[data-show-list]")  # offered once every school has a time
+    walk.ok("ranking writes a time on every card and sorts the list", page.is_visible("#sort-bar") and page.locator(".card-commute:visible").count() == 3)
     page.click(".card >> nth=0")
+    page.click("[data-section='commute'] > summary")
     page.click("#commute [data-act='plan']")
     page.wait_for_selector("#commute .option")
     walk.ok("a school's page offers route options", page.locator("#commute .option").count() >= 2)
@@ -691,11 +812,11 @@ def phone(walk: Walk) -> None:
     print("A phone")
     page = walk.open(width=390, height=800, places=True)
     walk.add_list(page, 3)
-    page.click("#find summary")
+    page.click("#tab-find")
     page.wait_for_selector("#find-results li")
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     walk.ok(f"the school finder fits the screen (overflow {overflow}px)", overflow <= 0)
-    page.click("#find summary")
+    page.click("#tab-list")
     page.click(".card >> nth=0")
     page.wait_for_selector("#detail-view:not([hidden]) [data-section='homes']")
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
@@ -740,7 +861,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (front_page, example, dark, first_visit, discover, street, commute, side_by_side, report, news, school_pages, shared_link, phone):
+        for part in (front_page, example, dark, first_visit, discover, street, tabs, map_tools, commute, side_by_side, report, news, school_pages, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

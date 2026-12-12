@@ -65,38 +65,50 @@
             </div>
             <div id="import-results" class="import-results"></div>
           </details>
-          <details id="find" class="import find">
-            <summary>Find schools on the map</summary>
-            <p class="hint">Every open school in London becomes a dot on the map. Search a street or postcode to see the schools near it, or narrow them down by kind, then click a dot to see the school and add it to your list.</p>
+        </section>
+
+        <div class="tabs" role="tablist" aria-label="Your list, the schools around you, and your commute">
+          <button type="button" role="tab" class="tab" id="tab-list" data-tab="list" aria-controls="pane-list" aria-selected="true">Shortlist <span class="tab-count" id="tab-count" hidden></span></button>
+          <button type="button" role="tab" class="tab" id="tab-find" data-tab="find" aria-controls="pane-find" aria-selected="false" tabindex="-1">Explore</button>
+          <button type="button" role="tab" class="tab" id="tab-commute" data-tab="commute" aria-controls="pane-commute" aria-selected="false" tabindex="-1">Commute</button>
+        </div>
+
+        <div id="pane-list" role="tabpanel" aria-labelledby="tab-list">
+          <section class="panel list-panel">
+            <div class="list-head">
+              <h2>Your schools <span id="count" class="count"></span></h2>
+              <div class="list-actions">
+                <button type="button" id="table-btn" class="btn small" data-icon="table" aria-haspopup="dialog" title="Your schools side by side: rank them, add notes, print" hidden>Side by side</button>
+                <button type="button" id="report-btn" class="btn small" data-icon="report" aria-haspopup="dialog" title="Print a report, or save it as a PDF" hidden><span>Report</span></button>
+                <button type="button" id="share-btn" class="btn small" data-icon="share" title="Copy a link to this list of schools" hidden>Share</button>
+              </div>
+            </div>
+            <div id="example-bar" class="filter-bar example-bar" hidden></div>
+            <div id="sort-bar" class="filter-bar" hidden></div>
+            <div id="filter-bar" class="filter-bar" hidden></div>
+            <ol id="school-list" class="school-list"></ol>
+            <div id="compare" class="compare" hidden></div>
+            <div id="empty" class="empty" hidden>
+              <p><strong>No schools yet.</strong></p>
+              <p>Search above or paste a list. Each school gets a pin on the map, its Ofsted outcome, the homes around it and your commute past it.</p>
+              <p class="empty-action"><button id="example-btn" class="btn primary" type="button" data-icon="list">Try an example list</button></p>
+              <p class="empty-action"><button id="browse-btn" class="btn" type="button" data-icon="map">Not sure yet? Browse the map</button></p>
+            </div>
+          </section>
+        </div>
+
+        <div id="pane-find" role="tabpanel" aria-labelledby="tab-find" hidden>
+          <section id="find" class="panel find">
+            <p class="hint">Every open school in London is a dot on the map. Search a street or postcode to see the schools near it, or narrow them down by kind, then click a dot to see the school and add it to your list.</p>
             <div id="find-form" class="find-form"></div>
             <div id="find-count" class="find-count" aria-live="polite"></div>
             <div id="find-results" class="find-results"></div>
-          </details>
-        </section>
+          </section>
+        </div>
 
-        <section id="commute-panel" class="panel commute-panel" aria-label="Commute"></section>
-
-        <section class="panel list-panel">
-          <div class="list-head">
-            <h2>Your schools <span id="count" class="count"></span></h2>
-            <div class="list-actions">
-              <button type="button" id="table-btn" class="btn small" data-icon="table" aria-haspopup="dialog" title="Your schools side by side: rank them, add notes, print" hidden>Side by side</button>
-              <button type="button" id="report-btn" class="btn small" data-icon="report" aria-haspopup="dialog" title="Print a report, or save it as a PDF" hidden><span>Report</span></button>
-              <button type="button" id="share-btn" class="btn small" data-icon="share" title="Copy a link to this list of schools" hidden>Share</button>
-            </div>
-          </div>
-          <div id="example-bar" class="filter-bar example-bar" hidden></div>
-          <div id="sort-bar" class="filter-bar" hidden></div>
-          <div id="filter-bar" class="filter-bar" hidden></div>
-          <ol id="school-list" class="school-list"></ol>
-          <div id="compare" class="compare" hidden></div>
-          <div id="empty" class="empty" hidden>
-            <p><strong>No schools yet.</strong></p>
-            <p>Search above or paste a list. Each school gets a pin on the map, its Ofsted outcome, the homes around it and your commute past it.</p>
-            <p class="empty-action"><button id="example-btn" class="btn primary" type="button" data-icon="list">Try an example list</button></p>
-            <p class="empty-action"><button id="browse-btn" class="btn" type="button" data-icon="map">Not sure yet? Browse the map</button></p>
-          </div>
-        </section>
+        <div id="pane-commute" role="tabpanel" aria-labelledby="tab-commute" hidden>
+          <section id="commute-panel" class="panel commute-panel" aria-label="Commute"></section>
+        </div>
       </div>
 
       <!-- Detail view -->
@@ -112,7 +124,7 @@
              Sold prices: HM Land Registry Price Paid Data. Rents: ONS Price Index of Private Rents. Borough boundaries: ONS Open Geography Portal. Tube map and journeys: Transport for London. Place search: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> (OpenStreetMap data). Postcodes: <a href="https://postcodes.io" target="_blank" rel="noopener">postcodes.io</a> (ONS, OS, Royal Mail).</p>
           <p>Contains public sector information licensed under the Open Government Licence v3.0. Contains HM Land Registry data © Crown copyright and database right. Contains OS data © Crown copyright and database right 2025. Powered by TfL Open Data; contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</p>
           <p>Homes for sale and to rent are not copied into this app: the portal buttons open each site's own live search around the school. Schoolside is not affiliated with or endorsed by any of them, or by Transport for London, any school or any council.</p>
-          <p>Your list, home and workplace are saved in this browser only: there is no account. To find a place, what you type is sent to Photon (or postcodes.io for a postcode or a pin on the map); to plan a journey, the locations of home, school and work are sent to TfL. "Share" copies a link that carries just the school numbers, and anyone who opens it can add those schools to their own list.</p>
+          <p>Your list, home and workplace are saved in this browser only: there is no account. To find a place, what you type is sent to Photon (or postcodes.io for a postcode, a pin on the map or a spot you right-click); to plan a journey, the locations of home, school and work are sent to TfL. The map's pictures come from OpenStreetMap, or from Esri when you choose Satellite, and they see which part of London you are looking at. Links to Google Maps open only when you click one, and tell Google the place they point to (for Directions, your home too, if you have set it). "Share" copies a link that carries just the school numbers, and anyone who opens it can add those schools to their own list.</p>
           <p data-relay-note hidden>Anonymous feedback goes through a small Cloudflare service that files it as a public GitHub issue. Cloudflare's Turnstile checks that a person is sending it, and your IP address is used for that check and to limit spam; it is not put in the issue.</p>
           <p data-tfl-relay-note hidden>Journey requests pass through a small Cloudflare service run for this site, which adds the site's TfL key and sends them on to TfL. It does not store or log the places in them.</p>
           <p data-counter-note hidden>Visits are counted with <a href="https://www.goatcounter.com" target="_blank" rel="noopener">GoatCounter</a>, which sets no cookies: it is told which page was opened and which site linked to it, never your list, your places or your notes. Browsers that ask not to be tracked are not counted.</p>

@@ -7,7 +7,9 @@ import { spread } from './declutter.js';
 import { demandChips, demandDetail, demandGist } from './demand.js';
 import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
 import { setupFeedback } from './feedback.js';
+import { directionsUrl, placeUrl, streetViewUrl, viewUrl } from './googlemaps.js';
 import { pricesByType, saleDotRadius, salesByPostcode } from './homes.js';
+import { hereMenu } from './here.js';
 import { ICONS } from './icons.js';
 import { snapshot, whatChanged } from './changes.js';
 import { TFL_CREDIT, TFL_RELAY, clock } from './journey.js';
@@ -36,9 +38,12 @@ const DONATE_URL = 'https://ko-fi.com/jgalego';
 
 // Light or dark follows the system; the stylesheet does the page, these do what script draws.
 const DARK = window.matchMedia('(prefers-color-scheme: dark)');
-const scheme = () => (DARK.matches ? 'dark' : 'light');
-const priceRamp = () => PRICE_RAMP[scheme()];
-const mapInk = () => MAP_INK[scheme()];
+// What the map's drawings sit on: a dark map (the page in the dark, or the satellite picture)
+// is drawn on in light ink, and the other way round.
+const darkMap = () => DARK.matches || prefs.basemap === 'satellite';
+const mapScheme = () => (darkMap() ? 'dark' : 'light');
+const priceRamp = () => PRICE_RAMP[mapScheme()];
+const mapInk = () => MAP_INK[mapScheme()];
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,7 +105,8 @@ const prefs = (() => {
     find: null, // which of London's schools the "every school" layer shows (discover.js)
     reportSold: true, reportPlaces: false, reportNotes: true, // what the printed report includes
     keyOpen: null, // the map key: null means open on a wide screen, shut on a narrow one
-    sections: {}, // which parts of a school's page are open, once the user has chosen
+    section: undefined, // the one part of a school's page that is open, once the user has chosen ('' is none)
+    basemap: 'map', // 'map' or 'satellite'
     ...COMMUTE_DEFAULTS,
   };
   try {
@@ -110,6 +116,7 @@ const prefs = (() => {
   }
 })();
 prefs.find = cleanFilters(prefs.find);
+if (!['map', 'satellite'].includes(prefs.basemap)) prefs.basemap = 'map';
 const savePrefs = () => localStorage.setItem('home-school-prefs', JSON.stringify(prefs));
 
 const state = {
@@ -133,6 +140,7 @@ const state = {
   rents: null, // borough rent figures (data/rents.json)
   tube: null, // Tube, DLR, Elizabeth line and Overground (tube.json)
   keyLinesOpen: false, // the list of Tube lines in the map key
+  section: 'ofsted', // the open part of the school's page
 };
 
 let db = null; // the school data and your list, all in the browser (see data.js)
@@ -247,10 +255,24 @@ const map = L.map('map', { zoomControl: false }).setView([51.505, -0.11], 11);
 L.control.zoom({ position: 'topright' }).addTo(map);
 // Standard OpenStreetMap tiles, washed out in CSS so that the pins and dots carry the colour,
 // with just enough left to tell parks and water from streets.
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  maxZoom: 19,
-}).addTo(map);
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const BASEMAPS = {
+  map: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+  }),
+  // Aerial photographs, with place names over them (which Esri only draws to zoom 17, so closer in
+  // they are stretched). Left as they are in CSS: they are not washed out like the map.
+  satellite: L.layerGroup([
+    L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
+      attribution: 'Imagery &copy; <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics and the GIS User Community',
+      maxZoom: 19,
+    }),
+    L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 17, zIndex: 2 }),
+  ]),
+};
+BASEMAPS[prefs.basemap].addTo(map);
+map.getContainer().classList.toggle('satellite', prefs.basemap === 'satellite');
 
 const canvas = L.canvas({ padding: 0.5 });
 const layers = {
@@ -294,6 +316,80 @@ layersControl.onAdd = () => {
   return box;
 };
 layersControl.addTo(map);
+
+/** Swap the street map for the aerial photographs, or back. */
+function setBasemap(name) {
+  if (!BASEMAPS[name] || name === prefs.basemap) return;
+  map.removeLayer(BASEMAPS[prefs.basemap]);
+  BASEMAPS[name].addTo(map);
+  prefs.basemap = name;
+  savePrefs();
+  map.getContainer().classList.toggle('satellite', name === 'satellite');
+  syncBasemap();
+  repaintDrawings(); // dark ink on the street map, light on the photographs
+}
+
+const basemapControl = L.control({ position: 'topleft' });
+basemapControl.onAdd = () => {
+  const box = L.DomUtil.create('div', 'seg map-basemap');
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', 'Base map');
+  box.innerHTML = [['map', 'Map'], ['satellite', 'Satellite']]
+    .map(([key, label]) => `<button type="button" class="seg-btn" data-base="${key}" aria-pressed="${prefs.basemap === key}">${label}</button>`)
+    .join('');
+  L.DomEvent.disableClickPropagation(box);
+  box.addEventListener('click', (e) => {
+    const key = e.target.closest('[data-base]')?.dataset.base;
+    if (key) setBasemap(key);
+  });
+  return box;
+};
+basemapControl.addTo(map);
+const syncBasemap = () => {
+  document.querySelectorAll('.map-basemap [data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === prefs.basemap)));
+  syncNav();
+};
+
+// Under the zoom buttons: back to the school (or the whole list), and this very view in Google Maps.
+const navControl = L.control({ position: 'topright' });
+navControl.onAdd = () => {
+  const bar = L.DomUtil.create('div', 'leaflet-bar map-nav');
+  bar.innerHTML = `<a href="#" role="button" data-nav="reset">${ICONS.fit}</a>
+    <a data-nav="google" target="_blank" rel="noopener" title="Open this view in Google Maps (new tab)" aria-label="Open this view in Google Maps (new tab)">${ICONS.pinOut}</a>`;
+  L.DomEvent.disableClickPropagation(bar);
+  bar.querySelector('[data-nav="reset"]').addEventListener('click', (e) => {
+    e.preventDefault();
+    resetView();
+  });
+  return bar;
+};
+navControl.addTo(map);
+syncNav();
+
+/** What the buttons under the zoom say and do now: the reset button follows what is open, the Google Maps one follows the view. */
+function syncNav() {
+  const reset = document.querySelector('[data-nav="reset"]');
+  const google = document.querySelector('[data-nav="google"]');
+  if (!reset || !google) return;
+  const open = state.schools.some((s) => s.urn === state.selected); // (this runs while the page is still being set up, before most helpers exist)
+  const label = open ? 'Back to this school' : 'Show all my schools';
+  reset.title = label;
+  reset.setAttribute('aria-label', label);
+  const noSchools = !open && !state.schools.some((s) => s.lat != null);
+  reset.classList.toggle('leaflet-disabled', noSchools);
+  reset.setAttribute('aria-disabled', String(noSchools));
+  google.href = viewUrl({ ...map.getCenter(), zoom: map.getZoom(), satellite: prefs.basemap === 'satellite' });
+}
+map.on('moveend', syncNav);
+
+/** Put the map back on the open school (and its journey), or else on every school on the list. */
+function resetView() {
+  const s = selectedSchool();
+  if (s) {
+    drawRadius(s);
+    commute.opened();
+  } else fitAll();
+}
 
 function setLayer(key, on) {
   prefs[key] = on;
@@ -406,6 +502,7 @@ function renderMarkers() {
     markers.set(s.urn, m);
   });
   declutterPins();
+  syncNav();
 }
 
 const PIN_RADIUS = 14;
@@ -599,6 +696,12 @@ const findBox = $('#find');
 const origin = () => state.spot || commute?.home() || null;
 const filtered = () => Boolean(prefs.showAll && state.allSchools && activeCount(prefs.find, origin()));
 
+/** One of the filters' drop-downs, labelled. */
+function filterSelect(key) {
+  const [, label, choices] = SELECTS.find(([k]) => k === key);
+  return `<label class="control">${label} <select data-find="${key}">${options(choices, '')}</select></label>`;
+}
+
 $('#find-form').innerHTML = `
   <div class="find-street">
     <div class="searchbox">
@@ -612,9 +715,11 @@ $('#find-form').innerHTML = `
   <div class="find-phases" role="group" aria-label="Phase">
     ${PHASE_OPTIONS.map((phase) => `<button type="button" class="toggle" data-phase="${esc(phase)}" aria-pressed="false">${esc(phase)}</button>`).join('')}
   </div>
-  <div class="controls">
-    ${SELECTS.map(([key, label, choices]) => `<label class="control">${label} <select data-find="${key}">${options(choices, '')}</select></label>`).join('')}
-  </div>`;
+  <div class="controls">${filterSelect('within')}</div>
+  <details class="more-filters">
+    <summary>More filters <span class="tab-count" id="more-count" hidden></span></summary>
+    <div class="controls">${SELECTS.filter(([key]) => key !== 'within').map(([key]) => filterSelect(key)).join('')}</div>
+  </details>`;
 
 /** The filters, what they let through and (with a home pin) the nearest of those. */
 function renderFind() {
@@ -625,6 +730,9 @@ function renderFind() {
   const within = findBox.querySelector('[data-find="within"]');
   within.disabled = !home;
   within.title = home ? '' : 'Search a street or pin your home first';
+  const more = SELECTS.filter(([key]) => key !== 'within' && f[key]).length; // the drop-downs that are folded away
+  $('#more-count').textContent = more;
+  $('#more-count').hidden = !more;
   const spotEl = $('#find-spot');
   spotEl.innerHTML = state.spot
     ? `<span class="spot-name" title="${esc([state.spot.name, state.spot.detail].filter(Boolean).join(', '))}">${ICONS.pin}<span>Near <strong>${esc(state.spot.name)}</strong>${state.spot.detail ? `<span class="muted">, ${esc(state.spot.detail)}</span>` : ''}</span></span>
@@ -697,8 +805,9 @@ function setSpot(spot) {
   layers.spot.clearLayers();
   if (spot) spotPin(spot).addTo(layers.spot);
   if (!spot) return applyFind();
-  if (prefs.showAll) applyFind();
-  else setLayer('showAll', true); // there is nothing to measure until the schools are on the map
+  const wasOn = prefs.showAll;
+  showTab('find'); // which puts the schools on the map if they are not, as there is nothing to measure without them
+  if (wasOn) applyFind();
   if (prefs.find.within) fitReach();
   else map.setView([spot.lat, spot.lng], Math.max(map.getZoom(), 15));
 }
@@ -742,16 +851,42 @@ findBox.addEventListener('change', (e) => {
   findChanged();
   if (key === 'within') fitReach();
 });
-// Opening the panel puts the schools on the map: that is what it is for.
-findBox.addEventListener('toggle', () => {
-  if (findBox.open && !prefs.showAll) setLayer('showAll', true);
-  else renderFind();
+
+// ---------------------------------------------------------------------------
+// The list view has three jobs, one tab each, so that the shortlist is never pushed off the
+// screen by the other two: your schools, exploring the map, and the commute.
+
+const TABS = ['list', 'find', 'commute'];
+const tabBar = $('.tabs');
+
+/** Show one of the tabs. Which one is not remembered: a visit starts at the shortlist. */
+function showTab(name, { focus = false } = {}) {
+  if (!TABS.includes(name)) name = 'list';
+  for (const tab of TABS) {
+    const on = tab === name;
+    const button = $(`#tab-${tab}`);
+    button.setAttribute('aria-selected', String(on));
+    button.tabIndex = on ? 0 : -1;
+    $(`#pane-${tab}`).hidden = !on;
+  }
+  if (focus) $(`#tab-${name}`).focus();
+  // Exploring is looking at the dots, so they come on with the tab.
+  if (name === 'find' && state.ready && !prefs.showAll) setLayer('showAll', true);
+}
+
+tabBar.addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-tab]')?.dataset.tab;
+  if (tab) showTab(tab);
 });
-$('#browse-btn').addEventListener('click', () => {
-  findBox.open = true;
-  findBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  findBox.querySelector('summary').focus({ preventScroll: true });
+tabBar.addEventListener('keydown', (e) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  const edge = { Home: 0, End: TABS.length - 1 }[e.key];
+  if (step == null && edge == null) return;
+  e.preventDefault();
+  const now = TABS.findIndex((tab) => $(`#tab-${tab}`).getAttribute('aria-selected') === 'true');
+  showTab(TABS[edge ?? (now + step + TABS.length) % TABS.length], { focus: true });
 });
+$('#browse-btn').addEventListener('click', () => showTab('find', { focus: true }));
 
 // ---------------------------------------------------------------------------
 // Sidebar: list view
@@ -777,7 +912,7 @@ const selectedSchool = () => state.schools.find((x) => x.urn === state.selected)
 const boroughsWanted = () => prefs.showBoroughs || prefs.showRents;
 const rentShading = () => prefs.showRents && state.rents?.state === 'ready';
 // Shading is for comparing boroughs; close in, it fades so the streets stay readable.
-const rentOpacity = () => (map.getZoom() <= 12 ? 0.28 : map.getZoom() === 13 ? 0.2 : 0.1) * (DARK.matches ? 1.8 : 1); // the dark map needs more
+const rentOpacity = () => (map.getZoom() <= 12 ? 0.28 : map.getZoom() === 13 ? 0.2 : 0.1) * (darkMap() ? 1.8 : 1); // the dark map needs more
 // GOV.UK's slug for a council, e.g. "Barking and Dagenham" -> "barking-and-dagenham".
 const councilSlug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -926,8 +1061,16 @@ async function syncBoroughs() {
         const name = feature.properties.name;
         layer.bindTooltip(() => boroughTooltip(name), { sticky: true, direction: 'top' });
         layer.bindPopup(() => boroughPopup(name, layer), { maxWidth: 340 }); // room for both admissions links on one line
-        layer.on('mouseover', () => layer.setStyle({ weight: 2, fillOpacity: Math.max(layer.options.fillOpacity, 0.08) }));
-        layer.on('mouseout', () => layer.setStyle(boroughStyle(feature)));
+        // A borough fills the map under the pointer, so the hand that says "click me" would be everywhere
+        // and nothing would look draggable: while over a borough (and not a dot) it stays the grabbing hand.
+        layer.on('mouseover', () => {
+          layer.setStyle({ weight: 2, fillOpacity: Math.max(layer.options.fillOpacity, 0.08) });
+          map.getContainer().classList.add('over-area');
+        });
+        layer.on('mouseout', () => {
+          layer.setStyle(boroughStyle(feature));
+          map.getContainer().classList.remove('over-area');
+        });
       },
     });
     for (const f of state.boroughs.features) {
@@ -979,7 +1122,7 @@ map.on('zoomend', scaleTube);
 function drawTube(data) {
   for (const s of tubeSegments(data)) {
     const shape = { renderer: canvas, lineCap: 'butt', interactive: false };
-    if (DARK.matches && dimOnDarkMap(s.colour)) L.polyline(s.path, { ...shape, color: CASING, weight: 5.5, opacity: 0.8 }).addTo(tubeCasings);
+    if (darkMap() && dimOnDarkMap(s.colour)) L.polyline(s.path, { ...shape, color: CASING, weight: 5.5, opacity: 0.8 }).addTo(tubeCasings);
     L.polyline(s.path, { ...shape, color: s.colour, weight: 3, opacity: 0.85, dashArray: s.dashArray }).addTo(tubeLines);
   }
   for (const station of data.stations) {
@@ -1156,6 +1299,9 @@ function ages(s) {
 function renderList() {
   const list = $('#school-list');
   $('#count').textContent = state.schools.length ? `(${state.schools.length})` : '';
+  const badge = $('#tab-count');
+  badge.textContent = state.schools.length;
+  badge.hidden = !state.schools.length;
   $('#empty').hidden = state.schools.length > 0;
   renderExampleBar();
   $('#share-btn').hidden = state.schools.length === 0;
@@ -1747,13 +1893,10 @@ function textLink(href, text, icon = '') {
   return href ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="Opens in a new tab">${icon}${esc(text)}</a>` : '';
 }
 
-// A school's page is a stack of sections that fold down to one line each. Ofsted and homes start
-// open; the choice sticks from school to school once the user has opened or shut one.
-const SECTION_DEFAULTS = { ofsted: true, commute: () => commute.ready(), admissions: false, homes: true, notes: false, results: false };
-function sectionOpen(name) {
-  const fallback = SECTION_DEFAULTS[name];
-  return prefs.sections[name] ?? (typeof fallback === 'function' ? fallback() : fallback);
-}
+// A school's page is a stack of sections that fold down to one line each, with one open at a
+// time so that the page stays short and the open one gets the room. Ofsted is open until the user
+// chooses otherwise, and the choice sticks from school to school ('' means none).
+const sectionOpen = (name) => state.section === name;
 
 /** One section: a heading, a one-line gist (seen while it is shut) and a body with id `name`. */
 function sectionHtml(name, title, gist = '', body = '') {
@@ -1772,20 +1915,56 @@ const ADMISSION_GISTS = {
 };
 const homesGist = () => `${prefs.mode === 'rent' ? 'To rent' : 'To buy'}, within ${radiusLabel(prefs.radius)}`;
 
+let titleWatch = null; // shows the school's name in the bar once its own title has scrolled away
+
+const directionsTitle = (home) => `${home ? `Directions from ${home.name}, by public transport` : 'Directions to the school from wherever you are, by public transport'} (opens in a new tab)`;
+
+/** The three things Google Maps can do for a school, as buttons; none for a school with no location. */
+function googleLinks(s) {
+  if (s.lat == null) return '';
+  const spot = { lat: s.lat, lng: s.lng };
+  const home = commute.home();
+  const button = (href, icon, text, title, extra = '') =>
+    `<a class="btn small" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(title)}" ${extra}>${icon}${esc(text)}</a>`;
+  return `<div class="map-links" aria-label="In Google Maps">
+      ${button(placeUrl({ name: s.name, postcode: s.postcode, ...spot }), ICONS.marker, 'Google Maps', 'The school in Google Maps, with photos and reviews (opens in a new tab)')}
+      ${button(streetViewUrl(spot), ICONS.eye, 'Street View', 'Street View at the school (opens in a new tab)')}
+      ${button(directionsUrl({ to: spot, from: home }), ICONS.route, 'Directions', directionsTitle(home), 'data-directions')}
+    </div>`;
+}
+
+/** Home was set, moved or cleared: Directions starts from where it is now. */
+function refreshDirections() {
+  const link = $('#detail-view [data-directions]');
+  const s = selectedSchool();
+  if (!link || !s) return;
+  link.href = directionsUrl({ to: { lat: s.lat, lng: s.lng }, from: commute.home() });
+  link.title = directionsTitle(commute.home());
+}
+
 function renderDetail(s) {
   const index = state.schools.indexOf(s);
   const isi = s.ofsted?.inspectorate === 'ISI';
-  // The three government pages about a school share one GOV.UK mark.
-  const gov = [textLink(s.links.profile, 'School profile'), textLink(s.links.performance, 'Performance'), textLink(s.links.gias, 'DfE record')].filter(Boolean);
+  const docs = [
+    textLink(s.website, 'Website', ICONS.globe),
+    textLink(s.ofsted?.report_url, isi ? 'ISI reports' : 'Ofsted reports', ICONS.report),
+    textLink(s.links.profile, 'School profile', ICONS.gov),
+    textLink(s.links.performance, 'Performance', ICONS.gov),
+    textLink(s.links.gias, 'DfE record', ICONS.gov),
+  ].filter(Boolean);
+  const names = ['ofsted', s.results && 'results', 'commute', s.admission && 'admissions', 'homes', 'notes'].filter(Boolean);
+  const wanted = prefs.section ?? 'ofsted';
+  state.section = names.includes(wanted) || wanted === '' ? wanted : 'ofsted'; // a school without exam results has no such section to be open
   $('#list-view').hidden = true;
   const v = $('#detail-view');
   v.hidden = false;
   v.innerHTML = `
+    <div class="detail-bar">
+      <button class="back" type="button" data-action="back">${ICONS.back}All schools</button>
+      <span class="bar-name"><span class="pin-num mini${hollowClass(s)}" style="${pinStyle(s)}">${index + 1}</span><span class="bar-title">${esc(s.name)}</span></span>
+      <button class="btn small" type="button" data-action="print" aria-haspopup="dialog" title="Print this school on one sheet, or save it as a PDF">${ICONS.print}Print</button>
+    </div>
     <div class="detail-head">
-      <div class="detail-bar">
-        <button class="back" type="button" data-action="back">${ICONS.back}All schools</button>
-        <button class="btn small" type="button" data-action="print" aria-haspopup="dialog" title="Print this school on one sheet, or save it as a PDF">${ICONS.print}Print</button>
-      </div>
       <div class="detail-title">
         <span class="pin-num${hollowClass(s)}" style="${pinStyle(s)}">${index + 1}</span>
         <div>
@@ -1793,12 +1972,9 @@ function renderDetail(s) {
           <div class="address">${esc(address(s))}</div>
         </div>
       </div>
+      ${googleLinks(s)}
       ${factLines(s)}
-      <div class="links">
-        ${textLink(s.website, 'Website', ICONS.globe)}
-        ${textLink(s.ofsted?.report_url, isi ? 'ISI reports' : 'Ofsted reports', ICONS.report)}
-      </div>
-      ${gov.length ? `<div class="links gov">${ICONS.gov}${gov.join('<span class="muted" aria-hidden="true">·</span>')}</div>` : ''}
+      ${docs.length ? `<div class="links">${docs.join('')}</div>` : ''}
     </div>
     ${sectionHtml('ofsted', isi ? 'Inspection' : 'Ofsted', ofstedChip(s), ofstedHtml(s))}
     ${s.results ? sectionHtml('results', 'Results', esc(resultGist(s)), resultsHtml(s)) : ''}
@@ -1813,23 +1989,41 @@ function renderDetail(s) {
     fitAll();
   });
   v.querySelector('[data-action="print"]').addEventListener('click', () => openReport(s));
+  // The bar names the school once the big title has gone up under it.
+  titleWatch?.disconnect();
+  if ('IntersectionObserver' in window) {
+    const bar = v.querySelector('.detail-bar');
+    titleWatch = new IntersectionObserver(([entry]) => bar.classList.toggle('titled', !entry.isIntersecting), { root: $('#sidebar'), rootMargin: '-52px 0px 0px 0px' });
+    titleWatch.observe(v.querySelector('.detail-title'));
+  }
   if (sectionOpen('homes')) renderHomes(s);
   else clearSales();
 }
 
-// Opening or shutting a section is remembered. ("toggle" does not bubble, hence the capture; it
-// also fires for sections that are drawn open, which is not a choice, so those are skipped.)
-$('#detail-view').addEventListener('toggle', (e) => {
-  const name = e.target.dataset?.section;
-  if (!name || sectionOpen(name) === e.target.open) return;
-  prefs.sections = { ...prefs.sections, [name]: e.target.open };
+/** Open one of the school's sections (or, with '', none), and shut the rest. */
+function chooseSection(name) {
+  const was = state.section;
+  state.section = name;
+  prefs.section = name;
   savePrefs();
+  const view = $('#detail-view');
+  for (const d of view.querySelectorAll('details.section')) d.open = d.dataset.section === name;
   const s = selectedSchool();
-  if (name !== 'homes' || !s) return;
-  // Sold prices are fetched, and dotted on the map, only while the homes section is open.
-  if (e.target.open) renderHomes(s);
-  else clearSales();
-}, true);
+  if (s && name === 'homes') renderHomes(s); // sold prices are fetched, and dotted on the map, only while the homes section is open
+  else if (was === 'homes') clearSales();
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (name) view.querySelector(`[data-section="${name}"]`)?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+}
+
+// A click on a section's heading opens it, or shuts it if it is the open one. The page decides what
+// is open (never the browser), so that only one is.
+$('#detail-view').addEventListener('click', (e) => {
+  const heading = e.target.closest('.section > summary');
+  if (!heading) return;
+  e.preventDefault();
+  const name = heading.parentElement.dataset.section;
+  chooseSection(sectionOpen(name) ? '' : name);
+});
 
 // The homes section: Buy / Rent switch, portal links, and (when buying) recent sales.
 function renderHomes(s) {
@@ -1894,23 +2088,9 @@ function ofstedHtml(s) {
     </div></div>`;
   if (o.concern) h += `<div class="concern">Category of concern: ${esc(o.concern)}</div>`;
 
-  for (const insp of o.inspections) {
-    let rows = '';
-    if (insp.kind === 'graded' && insp.overall) {
-      rows += gradeRow('Overall effectiveness', insp.overall, insp.level, true);
-    }
-    for (const a of insp.areas || []) rows += gradeRow(a.name, a.grade, a.level);
-    if (insp.safeguarding) {
-      rows += `<tr><td>Safeguarding</td><td><span class="chip ${insp.safeguarding_ok ? 'l4' : 'l1'}">${esc(insp.safeguarding)}</span></td></tr>`;
-    }
-    if (insp.kind === 'ungraded') rows += `<tr><td>Outcome</td><td><span class="chip">${esc(insp.outcome)}</span></td></tr>`;
-    const meta = [insp.type, insp.published ? `published ${fmtDate(insp.published)}` : null, insp.overall_note].filter(Boolean).map(esc).join(' · ');
-    h += `<div class="insp">
-      <div class="insp-head"><span class="insp-title">${esc(insp.title)}</span><span class="small muted nowrap">${esc(fmtDate(insp.date))}</span></div>
-      ${meta ? `<div class="small muted">${meta}</div>` : ''}
-      <table class="grades">${rows}</table>
-    </div>`;
-  }
+  const [latest, ...earlier] = o.inspections;
+  if (latest) h += inspectionHtml(latest);
+  if (earlier.length) h += `<details class="earlier"><summary>Earlier inspections <span class="muted">(${earlier.length})</span></summary>${earlier.map(inspectionHtml).join('')}</details>`;
   const notes = [];
   if (o.inspections.some((i) => i.kind === 'report_card')) {
     notes.push('Report cards (from November 2025) grade each area on a five-point scale, from urgent improvement to exceptional, with no overall grade.');
@@ -1919,6 +2099,25 @@ function ofstedHtml(s) {
   if (o.idaci_quintile) notes.push(`Income deprivation (IDACI) quintile ${esc(o.idaci_quintile)} of 5 (1 = most deprived).`);
   if (notes.length) h += `<p class="note">${notes.join(' ')}</p>`;
   return h;
+}
+
+/** One inspection: its date, what it was, and the grade for each area. */
+function inspectionHtml(insp) {
+  let rows = '';
+  if (insp.kind === 'graded' && insp.overall) {
+    rows += gradeRow('Overall effectiveness', insp.overall, insp.level, true);
+  }
+  for (const a of insp.areas || []) rows += gradeRow(a.name, a.grade, a.level);
+  if (insp.safeguarding) {
+    rows += `<tr><td>Safeguarding</td><td><span class="chip ${insp.safeguarding_ok ? 'l4' : 'l1'}">${esc(insp.safeguarding)}</span></td></tr>`;
+  }
+  if (insp.kind === 'ungraded') rows += `<tr><td>Outcome</td><td><span class="chip">${esc(insp.outcome)}</span></td></tr>`;
+  const meta = [insp.type, insp.published ? `published ${fmtDate(insp.published)}` : null, insp.overall_note].filter(Boolean).map(esc).join(' · ');
+  return `<div class="insp">
+    <div class="insp-head"><span class="insp-title">${esc(insp.title)}</span><span class="small muted nowrap">${esc(fmtDate(insp.date))}</span></div>
+    ${meta ? `<div class="small muted">${meta}</div>` : ''}
+    <table class="grades">${rows}</table>
+  </div>`;
 }
 
 function gradeRow(name, grade, level, strong = false) {
@@ -2826,12 +3025,16 @@ commute = createCommute({
   onPlaces: () => {
     applyFind();
     declutterPins();
+    refreshDirections();
   },
   // Pinning a place on the map needs the map.
   onPicking: (picking) => sheet.set(picking ? 'peek' : 'half'),
+  onAsk: () => showTab('commute'),
+  onShowList: () => showTab('list'),
 });
-// Switched between light and dark mid-visit: ink the map's drawings again.
-DARK.addEventListener('change', () => {
+// Switched between light and dark, or between map and satellite, mid-visit: ink the map's
+// drawings again.
+function repaintDrawings() {
   paintBoroughs();
   if (tubeLayer) {
     tubeCasings.clearLayers();
@@ -2845,6 +3048,14 @@ DARK.addEventListener('change', () => {
   paintAllSchools();
   if (state.selected) renderSales(selectedSchool());
   renderLegend();
+}
+DARK.addEventListener('change', repaintDrawings);
+hereMenu({
+  map,
+  esc,
+  onSchools: setSpot,
+  onPlace: (kind, place) => commute.setPlace(kind, place),
+  busy: () => commute.picking(),
 });
 renderLegend();
 renderList();

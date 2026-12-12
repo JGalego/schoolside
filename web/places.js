@@ -54,17 +54,25 @@ export async function searchPlaces(query, { fetchFn = (...a) => fetch(...a), lim
   });
 }
 
-/** A pin dropped on the map, named after the nearest postcode when there is one. */
-export async function placeAt(lat, lng, { fetchFn = (...a) => fetch(...a) } = {}) {
-  const place = { name: 'Pinned spot', detail: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, lat, lng };
+/** The postcode nearest a point, as `{ postcode, district }`; null when there is none or it could not be looked up. */
+export async function postcodeNear(lat, lng, { fetchFn = (...a) => fetch(...a) } = {}) {
   try {
     const body = await getJson(fetchFn, `${POSTCODES_API}/postcodes?lon=${lng}&lat=${lat}&limit=1`, 'postcodes.io');
     const r = body?.result?.[0];
-    if (r) return { ...place, name: `Pin near ${r.postcode}`, detail: r.admin_district || '' };
+    return r ? { postcode: r.postcode, district: r.admin_district || '' } : null;
   } catch {
-    /* the pin is still good without a name */
+    return null;
   }
-  return place;
+}
+
+/** A pin dropped on the map as a place, named after the nearest postcode when it has one (see `postcodeNear`). */
+export function pinnedPlace(lat, lng, near) {
+  return near ? { name: `Pin near ${near.postcode}`, detail: near.district, lat, lng } : { name: 'Pinned spot', detail: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, lat, lng };
+}
+
+/** A pin dropped on the map, named after the nearest postcode when there is one. */
+export async function placeAt(lat, lng, { fetchFn } = {}) {
+  return pinnedPlace(lat, lng, await postcodeNear(lat, lng, { fetchFn }));
 }
 
 const isPlace = (p) => Boolean(p) && Number.isFinite(p.lat) && Number.isFinite(p.lng) && typeof p.name === 'string';

@@ -1,8 +1,8 @@
 // The commute interface: pinning home and work, planning home -> school -> work for the open
 // school, putting the list in order of journey time, and drawing it all on the map.
 //
-// It is built to stay out of the way: the panel is one line until opened, a place that has been
-// chosen takes one row, the settings fold away, and ranking writes its times onto the school
+// It is built to stay out of the way: it has a tab of its own beside the list, a place that has
+// been chosen takes one row, the settings fold away, and ranking writes its times onto the school
 // cards instead of making a second list.
 
 import { JourneyClient, PREFERENCES, TFL_RELAY, best, clock, minutesBetween, nextWeekday, planCommute, quickestFirst, quickTrip, trip } from './journey.js';
@@ -14,14 +14,14 @@ const LABELS = { home: 'Home', work: 'Work' };
 const MODE_COLOURS = { walking: '#18212d', bus: '#dc241f', tube: '#003688', dlr: '#00a4a7', 'elizabeth-line': '#6950a1', overground: '#ee7c0e', tram: '#5fb526', 'national-rail': '#7a1f5c' };
 const MODE_NAMES = { walking: 'Walk', bus: 'Bus', tube: 'Tube', dlr: 'DLR', 'elizabeth-line': 'Elizabeth line', overground: 'Overground', tram: 'Tram', 'national-rail': 'Train' };
 
-export const DEFAULTS = { schoolTime: '08:30', dropMinutes: 5, commutePref: 'fastest', useBus: true, useRail: true, useNationalRail: false, commuteOpen: false };
+export const DEFAULTS = { schoolTime: '08:30', dropMinutes: 5, commutePref: 'fastest', useBus: true, useRail: true, useNationalRail: false };
 
 /**
  * @param {object} app  what this needs from the rest of the page: the map, the
  *   saved preferences, the schools on the list, a few helpers, and `onRanking`, called
  *   when the commute times for the list change so the cards can be drawn again.
  */
-export function createCommute({ map, prefs, savePrefs, schools, selected, esc, toast, onRanking, onPlaces = () => {}, onPicking = () => {} }) {
+export function createCommute({ map, prefs, savePrefs, schools, selected, esc, toast, onRanking, onPlaces = () => {}, onPicking = () => {}, onAsk = () => {}, onShowList = () => {} }) {
   const places = new Places();
   const client = new JourneyClient({ relay: TFL_RELAY });
   const layer = L.layerGroup().addTo(map);
@@ -33,7 +33,6 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
   const pins = {};
   let date = nextWeekday();
   let picking = null; // 'home' or 'work' while waiting for a click on the map
-  let asked = false; // the page sent the user here to pin a place, so the panel stays even with no schools
   let plan = null; // { urn, status, data, error, pick: { toSchool, toWork } }
   let ranking = null; // { status, rows, done, total }
   let generation = 0; // bumped when places or settings change, to drop late answers
@@ -139,8 +138,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
 
   const box = $('#commute-panel');
   box.innerHTML = `
-    <details ${prefs.commuteOpen ? 'open' : ''}>
-      <summary><span class="c-title">Commute</span><span class="c-status" id="c-status"></span></summary>
+      <p class="hint c-hint">Pin where you live and where you work to see the journey from home, past a school, to work.</p>
       ${KINDS.map((k) => `<div class="place" data-kind="${k}">
           <span class="place-badge" title="${LABELS[k]}">${ICONS[k]}</span>
           <div class="place-set" hidden></div>
@@ -167,13 +165,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
           <label><input type="checkbox" data-mode="useNationalRail" ${prefs.useNationalRail ? 'checked' : ''}> National Rail</label>
         </div>
       </details>
-      <div id="rank"></div>
-    </details>`;
-
-  box.querySelector(':scope > details').addEventListener('toggle', (e) => {
-    prefs.commuteOpen = e.target.open;
-    savePrefs();
-  });
+      <div id="rank"></div>`;
 
   function setting(selector, key) {
     box.querySelector(selector).addEventListener('change', (e) => {
@@ -209,17 +201,8 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     });
   }
 
-  function statusText() {
-    const [home, work] = KINDS.map((k) => places.get(k));
-    if (home && work) return `${home.name} → ${work.name}`;
-    if (home || work) return `Add ${home ? 'work' : 'home'} for journey times`;
-    return 'Add home and work for journey times';
-  }
-
   function renderPanel() {
-    // Nothing to commute past until there is a school (or a pin that needs somewhere to be
-    // cleared), unless the page has asked for a place.
-    box.hidden = !asked && !schools().length && !KINDS.some((k) => places.get(k));
+    box.querySelector('.c-hint').hidden = places.complete();
     for (const kind of KINDS) {
       const p = places.get(kind);
       const row = box.querySelector(`.place[data-kind="${kind}"]`);
@@ -232,7 +215,6 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
         : '';
       row.querySelector('[data-pick]').setAttribute('aria-pressed', String(picking === kind));
     }
-    box.querySelector('#c-status').textContent = statusText();
     box.querySelector('#c-summary').textContent = `School starts ${prefs.schoolTime} · ${dayLabel()} · ${modesText()}`;
     renderRanking();
   }
@@ -246,6 +228,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
       return;
     }
     if (e.target.closest('[data-rank]')) rank();
+    if (e.target.closest('[data-show-list]')) onShowList();
   });
 
   /** The button that works out a commute for every school; the answers go on the cards. */
@@ -259,7 +242,7 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     const busy = ranking?.status === 'loading';
     const done = ranking?.status === 'ready' && list.every((s) => ranking.rows.some((r) => r.urn === s.urn));
     if (done) {
-      el.innerHTML = '<p class="note">Commute times are on your list, quickest first. One search each way per school; open a school for its route options.</p>';
+      el.innerHTML = `<p class="note">Commute times are on your list, quickest first. <button type="button" class="linkish" data-show-list>See the list</button>. One search each way per school; open a school for its route options.</p>`;
       return;
     }
     el.innerHTML = `<div class="row rank-bar"><button type="button" class="btn small primary" data-rank ${busy ? 'disabled' : ''}>${ICONS.rank}Rank my ${plural(list.length, 'school')} by commute</button>
@@ -457,14 +440,13 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
     work: () => places.get('work'),
     /** The markers of the home and work pins that are on the map. */
     placeMarkers: () => Object.values(pins),
-    /** Open the panel with the home and work boxes, ready to type in the first one that is empty. */
+    /** Bring up the home and work boxes, ready to type in the first one that is empty. */
     askForPlaces() {
-      asked = true;
-      box.hidden = false;
-      box.querySelector(':scope > details').open = true;
-      box.scrollIntoView({ block: 'start' });
+      onAsk();
       box.querySelector(`#place-${places.get('home') ? 'work' : 'home'}`).focus();
     },
+    /** Set (or with null, forget) home or work from outside the panel, e.g. a spot on the map. */
+    setPlace,
     /** `[school, index]` pairs, quickest commute first once the whole list has been ranked. */
     order(pairs) {
       return ranking?.status === 'ready' ? quickestFirst(pairs, ranking.rows, (pair) => pair[0].urn) : pairs;
