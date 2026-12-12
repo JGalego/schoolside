@@ -116,7 +116,9 @@ export function createCommute({ map, prefs, savePrefs, schools, selected, esc, t
   function pickOnMap(kind) {
     picking = picking === kind ? null : kind;
     map.getContainer().classList.toggle('picking', Boolean(picking));
-    if (picking) toast(`Click the map where your ${picking === 'home' ? 'home' : 'workplace'} is (Esc to cancel)`);
+    // A finger taps, and has no Esc: the button that started this is the way out.
+    const finger = window.matchMedia('(pointer: coarse)').matches;
+    if (picking) toast(`${finger ? 'Tap' : 'Click'} the map where your ${picking === 'home' ? 'home' : 'workplace'} is${finger ? '' : ' (Esc to cancel)'}`);
     renderPanel();
     onPicking(Boolean(picking));
   }

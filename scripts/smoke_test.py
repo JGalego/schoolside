@@ -217,8 +217,8 @@ class Walk:
         self.errors: list[str] = []
         self.steps = 0
 
-    def open(self, *, width: int = 1280, height: int = 800, places: bool = False, path: str = "", storage: dict | None = None) -> Page:
-        context = self.browser.new_context(viewport={"width": width, "height": height})
+    def open(self, *, width: int = 1280, height: int = 800, places: bool = False, path: str = "", storage: dict | None = None, touch: bool = False) -> Page:
+        context = self.browser.new_context(viewport={"width": width, "height": height}, has_touch=touch, is_mobile=touch)
         # What an earlier visit left in the browser; set only once, so that a reload keeps what the page wrote.
         for key, value in {**({"schoolside-places": PLACES} if places else {}), **(storage or {})}.items():
             context.add_init_script(f"localStorage.getItem({json.dumps(key)}) || localStorage.setItem({json.dumps(key)}, {json.dumps(json.dumps(value))});")
@@ -966,6 +966,11 @@ def shared_link(walk: Walk) -> None:
     page.context.close()
 
 
+def at_rest(page: Page) -> None:
+    """Wait for the sheet to land: it glides to its new height, and is measured only once it is there."""
+    page.wait_for_function("!document.querySelector('.layout').matches('.dragging, .settling')")
+
+
 def phone(walk: Walk) -> None:
     print("A phone")
     page = walk.open(width=390, height=800, places=True)
@@ -986,6 +991,7 @@ def phone(walk: Walk) -> None:
     half = sheet()
     walk.ok(f"the map and the list share one screen (map {half['map']}px)", half["sheet"] == "half" and 200 < half["map"] < 450 and half["scrolls"] <= 0)
     page.click("#sheet-handle")
+    at_rest(page)
     full = sheet()
     walk.ok("a tap on the handle gives the list the screen", full["sheet"] == "full" and full["map"] < 110)
     walk.ok("with no key or zoom buttons crammed into the strip of map left", not page.is_visible(".key") and not page.is_visible(".leaflet-control-zoom"))
@@ -995,6 +1001,7 @@ def phone(walk: Walk) -> None:
     page.mouse.move(box["x"] + box["width"] / 2, 780, steps=8)
     page.wait_for_timeout(150)
     page.mouse.up()
+    at_rest(page)
     low = sheet()
     walk.ok("and dragging it down gives the map the screen", low["sheet"] == "peek" and low["map"] > 550)
     closest = """() => { const at = [...document.querySelectorAll('.school-pin > span, .place-pin > span')].map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
@@ -1004,6 +1011,78 @@ def phone(walk: Walk) -> None:
         page.wait_for_timeout(350)
     gap = page.evaluate(closest)
     walk.ok(f"pins that would cover one another are nudged apart (closest {gap}px)", gap >= 22 and page.locator(".leaflet-marker-icon .stem").count() >= 1)
+    page.context.close()
+
+
+# The dot with the most room around it, clear of the buttons at the map's edges: where it is on the page.
+A_DOT_APART = """() => { const map = window.__map, size = map.getSize(), box = map.getContainer().getBoundingClientRect();
+  const dots = Object.values(map._layers).filter((l) => l.hollow !== undefined).map((l) => ({ at: map.latLngToContainerPoint(l.getLatLng()), r: l.getRadius() }));
+  const free = dots.filter((d) => d.at.x > 70 && d.at.x < size.x - 90 && d.at.y > 80 && d.at.y < size.y - 80)
+    .map((d) => ({ x: box.x + d.at.x, y: box.y + d.at.y, r: d.r, gap: Math.min(...dots.filter((o) => o !== d).map((o) => d.at.distanceTo(o.at))) }));
+  return free.sort((a, b) => b.gap - a.gap)[0]; }"""
+
+
+def fingers(walk: Walk) -> None:
+    print("A phone, by touch")
+    page = walk.open(width=390, height=800, places=True, touch=True)
+    page.add_init_script(CATCH_MAP)
+    page.reload()
+    page.wait_for_function(A_DOT)
+    cdp = page.context.new_cdp_session(page)
+
+    def swipe(x: float, y0: float, y1: float, hold: int = 120) -> None:  # a finger put down, moved and lifted
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y0}]})
+        for i in range(1, 9):
+            page.wait_for_timeout(16)
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y0 + (y1 - y0) * i / 8}]})
+        page.wait_for_timeout(hold)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        at_rest(page)
+
+    page.evaluate("() => { window.__map.setView([51.45, -0.2], 15, { animate: false }); }")
+    page.wait_for_function(f"({A_DOT_APART})()?.gap > 60")
+    dot = page.evaluate(A_DOT_APART)
+    page.touchscreen.tap(dot["x"] + dot["r"] + 9, dot["y"])
+    page.wait_for_timeout(300)
+    walk.ok(f"a finger that lands beside a dot still gets its school ({dot['r'] + 9:.0f}px from the middle)", page.locator(".leaflet-popup").count() == 1)
+    page.touchscreen.tap(dot["x"] + dot["r"] + 9, dot["y"] + 40)
+    page.wait_for_timeout(300)
+    walk.ok("and a press on the bare map puts the school away again", page.locator(".leaflet-popup").count() == 0)
+
+    walk.add_list(page, 3)
+    small = page.evaluate("[...document.querySelectorAll('input, select, textarea')].filter((e) => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.id || e.name || e.type)")
+    walk.ok("every field is set large enough that the phone does not zoom in on it" + (f": {', '.join(small)}" if small else ""), not small)
+    short = page.evaluate("[...document.querySelectorAll('.tab, .card .icon-btn, #share-btn, .map-btn, .leaflet-control-zoom a')].filter((e) => e.offsetParent && Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height) < 36).map((e) => e.id || e.className)")
+    walk.ok("and the buttons are big enough for a fingertip" + (f": {', '.join(short[:5])}" if short else ""), not short)
+
+    scrolled = page.evaluate("""() => { const list = document.querySelector('#sidebar'); list.scrollTop = 300;
+      const tab = document.querySelector('#tab-commute').getBoundingClientRect();
+      return { by: list.scrollTop, hit: document.elementFromPoint(tab.x + tab.width / 2, tab.y + tab.height / 2)?.closest('.tab')?.id }; }""")
+    walk.ok("with the list scrolled, the tabs stay in reach under the handle", scrolled["by"] > 0 and scrolled["hit"] == "tab-commute")
+    page.evaluate("document.querySelector('#sidebar').scrollTop = 0")
+
+    snap = lambda: page.evaluate("document.querySelector('.layout').dataset.sheet")
+    was = snap()  # the whole screen: filling in the box of schools to add took it
+    for _ in range(2):
+        top = page.locator("#sidebar").bounding_box()["y"]
+        swipe(200, top + 80, min(top + 380, 790))
+    walk.ok(f"pulling the list down by its contents gives the map the screen (from {was})", was == "full" and snap() == "peek")
+    top = page.locator("#sidebar").bounding_box()["y"]
+    swipe(200, top + 60, top - 120)
+    walk.ok("and pulling it up brings the list back", snap() == "half")
+    top = page.locator("#sidebar").bounding_box()["y"]
+    swipe(200, top + 250, top + 130)
+    moved = page.evaluate("document.querySelector('#sidebar').scrollTop")
+    walk.ok("where the same pull, once the list is up, scrolls it", snap() == "half" and moved > 0)
+    page.context.close()
+
+    page = walk.open(width=750, height=340, places=True, touch=True)
+    walk.add_list(page, 3)
+    side = page.evaluate("""() => { const list = document.querySelector('#sidebar').getBoundingClientRect(), map = document.querySelector('#map').getBoundingClientRect();
+      return { beside: list.right <= map.left + 1, map: [Math.round(map.width), Math.round(map.height)], handle: Boolean(document.querySelector('#sheet-handle').offsetParent),
+        overflow: document.documentElement.scrollWidth - window.innerWidth, over: (() => { const k = document.querySelector('.key').getBoundingClientRect(), z = document.querySelector('.leaflet-control-zoom').getBoundingClientRect(); return k.right > z.left && k.top < z.bottom; })() }; }""")
+    walk.ok(f"held sideways, the list sits beside the map (map {side['map'][0]} by {side['map'][1]}px)", side["beside"] and not side["handle"] and side["map"][1] > 250 and side["overflow"] <= 0)
+    walk.ok("with the key clear of the zoom buttons", not side["over"])
     page.context.close()
 
 
@@ -1019,7 +1098,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (front_page, example, dark, first_visit, discover, street, nearby, dots, tabs, map_tools, commute, side_by_side, report, news, school_pages, shared_link, phone):
+        for part in (front_page, example, dark, first_visit, discover, street, nearby, dots, tabs, map_tools, commute, side_by_side, report, news, school_pages, shared_link, phone, fingers):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { SNAPS, heights, settle, stepped, tapped } from '../../web/sheet.js';
+import { SNAPS, grabs, heights, settle, stepped, tapped } from '../../web/sheet.js';
 
 test('the sheet rests low, half way or nearly full, always leaving some map', () => {
   assert.deepEqual(heights(726), { peek: 112, half: 399, full: 662 });
@@ -30,4 +30,17 @@ test('a tap or an arrow key moves between the heights', () => {
   assert.equal(stepped('full', 1), 'full');
   assert.equal(stepped('half', -1), 'peek');
   assert.equal(stepped('peek', -1), 'peek');
+});
+
+test('a finger on the list moves the sheet only where the list has nothing to scroll', () => {
+  // Low down, the list shows a sliver: any pull on it is a pull on the sheet.
+  assert.equal(grabs('peek', -40, false), true);
+  assert.equal(grabs('peek', 40, false), true);
+  // Higher, a pull down from the top of the list lowers the sheet...
+  assert.equal(grabs('half', 40, false), true);
+  assert.equal(grabs('full', 40, false), true);
+  // ...and every other pull scrolls the list, as it would anywhere.
+  assert.equal(grabs('half', -40, false), false);
+  assert.equal(grabs('half', 40, true), false);
+  assert.equal(grabs('full', -40, true), false);
 });

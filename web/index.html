@@ -72,6 +72,9 @@
       .links { gap: 6px; }
       .top .chip-link { padding: 7px 8px; }
     }
+    @media (pointer: coarse) {
+      .top .chip-link { min-width: 44px; min-height: 44px; justify-content: center; } /* room for a fingertip */
+    }
     @media screen and (prefers-color-scheme: dark) {
       :root { color-scheme: dark; --ink: #e9edf3; --ink-2: #c3cbd6; --muted: #9ea9b8; --line: #313a47; --bg: #14181f; --surface: #1c222b; --link: #a3c7f5;
         --heading: var(--ink); --button: var(--amber); --button-ink: #1c2430; --edge: #3a4554; --hover: #24344e; --heart: #ff8fb1; }

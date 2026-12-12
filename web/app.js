@@ -39,6 +39,7 @@ const DONATE_URL = 'https://ko-fi.com/jgalego';
 
 // Light or dark follows the system; the stylesheet does the page, these do what script draws.
 const DARK = window.matchMedia('(prefers-color-scheme: dark)');
+const COARSE = window.matchMedia('(pointer: coarse)'); // the main pointer is a finger, not a mouse
 // What the map's drawings sit on: a dark map (the page in the dark, or the satellite picture)
 // is drawn on in light ink, and the other way round.
 const darkMap = () => DARK.matches || prefs.basemap === 'satellite';
@@ -278,7 +279,37 @@ const BASEMAPS = {
 BASEMAPS[prefs.basemap].addTo(map);
 map.getContainer().classList.toggle('satellite', prefs.basemap === 'satellite');
 
-const canvas = L.canvas({ padding: 0.5 });
+// A finger is blunter than a mouse pointer: a press on the map takes the nearest dot within its
+// reach, where a click takes only a dot right under it (which a fingertip misses about half the
+// time). Leaflet has no setting for that, so its canvas is taught to choose the dot.
+const REACH = 22; // pixels: about half a fingertip
+const byFinger = (e) => (e.pointerType ? e.pointerType !== 'mouse' : COARSE.matches);
+const FingerCanvas = L.Canvas.extend({
+  _onClick(e) {
+    const dot = e.type === 'click' && byFinger(e) ? dotNear(this._map.mouseEventToLayerPoint(e)) : null;
+    if (dot) this._fireEvent([dot], e);
+    else L.Canvas.prototype._onClick.call(this, e);
+  },
+});
+const canvas = new FingerCanvas({ padding: 0.5 });
+let popupsOpen = 0;
+map.on('popupopen', () => popupsOpen++);
+map.on('popupclose', () => (popupsOpen = Math.max(0, popupsOpen - 1)));
+
+/** The school's or the sale's dot that a finger at `point` (on the map's layers) means, if any. */
+function dotNear(point) {
+  let nearest = null;
+  let away = Infinity;
+  for (const dot of new Set([...(map.hasLayer(layers.all) ? allMarkers.values() : []), ...saleMarkers.values()])) {
+    if (!map.hasLayer(dot)) continue;
+    const d = point.distanceTo(map.latLngToLayerPoint(dot.getLatLng()));
+    if (d < away) [nearest, away] = [dot, d];
+  }
+  if (!nearest) return null;
+  const onIt = away <= nearest.getRadius() + (nearest.options.weight || 0) / 2;
+  // With a popup open, a press beside a dot is how the popup is put away.
+  return onIt || (away <= REACH && !popupsOpen) ? nearest : null;
+}
 const layers = {
   all: L.layerGroup(),
   radius: L.layerGroup().addTo(map),
@@ -303,7 +334,7 @@ const LAYERS = [
 const layersControl = L.control({ position: 'topleft' });
 layersControl.onAdd = () => {
   const box = L.DomUtil.create('details', 'map-layers');
-  box.innerHTML = `<summary class="map-btn">${ICONS.layers}Layers<span class="count" id="layers-count" hidden></span></summary>
+  box.innerHTML = `<summary class="map-btn">${ICONS.layers}<span class="map-btn-text">Layers</span><span class="count" id="layers-count" hidden></span></summary>
     <div class="map-menu">${LAYERS.map(([id, key, label]) => `<label><input type="checkbox" id="toggle-${id}" data-layer="${key}"> ${label}</label>`).join('')}</div>`;
   L.DomEvent.disableClickPropagation(box);
   L.DomEvent.disableScrollPropagation(box);
@@ -416,17 +447,31 @@ function syncLayerBoxes() {
   count.hidden = !on;
 }
 
-const NARROW = window.matchMedia('(max-width: 860px)');
-const keyOpen = () => prefs.keyOpen ?? !NARROW.matches;
-// On a narrow screen the list is a sheet over the bottom of the map.
-const sheet = createSheet({ layout: $('.layout'), sidebar: $('#sidebar'), handle: $('#sheet-handle'), media: NARROW, onResize: () => map.invalidateSize() });
-// Typing needs room, above all with a phone's keyboard up.
+// On a narrow screen the list is a sheet over the bottom of the map. The stylesheet asks the same
+// question for its sheet layout: change the two together. (A phone held sideways is narrow but
+// too short for a sheet, and has the list beside the map.)
+const SHEET = window.matchMedia('(max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 501px), (max-width: 559px)');
+// A map with little room on it: its key starts shut, and stands on the left, clear of the zoom buttons.
+const SMALL = window.matchMedia('(max-width: 860px), (max-height: 500px)');
+const keyOpen = () => prefs.keyOpen ?? !SMALL.matches;
+const sheet = createSheet({ layout: $('.layout'), sidebar: $('#sidebar'), handle: $('#sheet-handle'), media: SHEET, onResize: () => map.invalidateSize({ pan: false }) }); // (the map stays where it is as the sheet slides over it)
+// Typing needs room, above all with a phone's keyboard up: the sheet opens fully, and under a
+// finger the field goes to its top, so that what it suggests is not behind the keyboard.
 $('#sidebar').addEventListener('focusin', (e) => {
-  if (e.target.matches('textarea, input[type="search"], input[type="text"]')) sheet.set('full');
+  if (!e.target.matches('textarea, input[type="search"], input[type="text"]')) return;
+  sheet.set('full');
+  if (sheet.inUse() && COARSE.matches) requestAnimationFrame(() => e.target.scrollIntoView({ block: 'start' }));
+});
+// The keyboard covers the bottom of the page without making the page any shorter. The sheet
+// leaves that much room at its end (--keyboard), so that its last fields can be scrolled clear.
+window.visualViewport?.addEventListener('resize', () => {
+  const view = window.visualViewport;
+  const covered = view.scale > 1.01 ? 0 : Math.round(window.innerHeight - view.height); // (zoomed in, the difference is not a keyboard)
+  $('.layout').style.setProperty('--keyboard', `${covered > 120 ? covered : 0}px`);
 });
 
 let legendEl;
-const legend = L.control({ position: 'bottomright' });
+const legend = L.control({ position: SMALL.matches ? 'bottomleft' : 'bottomright' });
 legend.onAdd = () => {
   legendEl = L.DomUtil.create('div', 'key');
   L.DomEvent.disableClickPropagation(legendEl);
@@ -449,6 +494,10 @@ legend.onAdd = () => {
   return legendEl;
 };
 legend.addTo(map);
+SMALL.addEventListener('change', () => {
+  legend.setPosition(SMALL.matches ? 'bottomleft' : 'bottomright');
+  renderLegend();
+});
 
 // The map's own credit line stays short; the full statements are under "About the data".
 map.attributionControl.setPrefix('<a href="#about" data-about>About the data</a> · <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
@@ -1812,6 +1861,15 @@ async function shareList() {
   const urns = state.schools.map((s) => s.urn);
   if (!urns.length) return;
   const url = buildShareUrl(shareBase(), urns);
+  // On a phone the list goes to the phone's own share sheet (Messages, WhatsApp, Mail...), which
+  // is where a parent sends it; shutting that sheet without sending is not a failure.
+  if (COARSE.matches && navigator.share) {
+    try {
+      return void (await navigator.share({ title: 'Schools on Schoolside', url }));
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
   try {
     await navigator.clipboard.writeText(url);
     toast(`Link copied. It carries these ${urns.length} school${urns.length === 1 ? '' : 's'} and nothing else.`);
