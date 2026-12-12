@@ -5,7 +5,8 @@ import { DEFAULTS as COMMUTE_DEFAULTS, createCommute } from './commute.js';
 import { loadSchoolData, loadRentFigures } from './data.js';
 import { spread } from './declutter.js';
 import { demandChips, demandDetail, demandGist } from './demand.js';
-import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesText, nearest } from './discover.js';
+import { PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, matches, milesFrom, milesShort, milesText, nearest, nearestBoth } from './discover.js';
+import { dotStyle, sizeStep } from './dots.js';
 import { setupFeedback } from './feedback.js';
 import { directionsUrl, placeUrl, streetViewUrl, viewUrl } from './googlemaps.js';
 import { pricesByType, saleDotRadius, salesByPostcode } from './homes.js';
@@ -18,7 +19,7 @@ import { overviewSvg } from './report.js';
 import { resultDetail, resultGist, resultHeadlines, stagesOf } from './results.js';
 import { buildShareUrl, parseShareHash } from './share.js';
 import { createSheet } from './sheet.js';
-import { EXAMPLE_SCHOOLS, ExampleMark, Notes, Seen } from './store.js';
+import { EXAMPLE_SCHOOLS, ExampleMark, Notes, Seen, Shortlist } from './store.js';
 import { PREFERENCES, dropIndex, tableCsv, tableRows } from './table.js';
 import { lineGroups, stationLines, tubeSegments } from './tube.js';
 import { COMPARE_MAX, COMPARE_MIN, canCompare, compareSelection, compareUrl } from './profiles.js';
@@ -103,6 +104,7 @@ const prefs = (() => {
     colourBy: 'ofsted', radius: '0.5', months: '24', minBeds: '', maxPrice: '', maxRent: '', mode: 'buy',
     showAll: false, showBoroughs: false, showRents: false, showTube: false, // map layers
     find: null, // which of London's schools the "every school" layer shows (discover.js)
+    nearShut: [], // the lists of the nearest schools that are folded away in Explore
     reportSold: true, reportPlaces: false, reportNotes: true, // what the printed report includes
     keyOpen: null, // the map key: null means open on a wide screen, shut on a narrow one
     section: undefined, // the one part of a school's page that is open, once the user has chosen ('' is none)
@@ -116,6 +118,7 @@ const prefs = (() => {
   }
 })();
 prefs.find = cleanFilters(prefs.find);
+prefs.nearShut = Array.isArray(prefs.nearShut) ? prefs.nearShut.filter((key) => typeof key === 'string') : [];
 if (!['map', 'satellite'].includes(prefs.basemap)) prefs.basemap = 'map';
 const savePrefs = () => localStorage.setItem('home-school-prefs', JSON.stringify(prefs));
 
@@ -165,6 +168,7 @@ async function start() {
   $('#search').placeholder = 'Name, postcode or URN, e.g. Graveney';
   await loadSchools();
   if (prefs.showAll) showAllSchools(true);
+  else if (!$('#pane-find').hidden) setLayer('showAll', true); // Explore opened before there were schools to show
   checkSharedLink();
 }
 
@@ -627,47 +631,69 @@ async function ensureAllSchools() {
 }
 
 const allMarkers = new Map(); // URN -> dot, for the schools on show
+let dotStep = 0; // which size the dots are drawn at (see sizeStep)
 
 function paintAllSchools() {
   if (!state.allSchools) return;
   layers.all.clearLayers();
   allMarkers.clear();
-  const home = origin();
-  state.allShown = state.allSchools.filter((p) => matches(p, prefs.find, home));
+  const from = references();
+  state.allShown = state.allSchools.filter((p) => matches(p, prefs.find, from));
+  const zoom = map.getZoom();
+  dotStep = sizeStep(zoom);
   for (const p of state.allShown) {
-    const m = L.circleMarker([p.lat, p.lng], {
-      renderer: canvas,
-      radius: 4.5,
-      weight: isHollow(p) ? 1.6 : 1,
-      color: isHollow(p) ? INDEPENDENT.ring : '#ffffff',
-      fillColor: colourFor(p),
-      fillOpacity: isHollow(p) ? 0.95 : 0.75,
-    });
-    m.bindTooltip(esc(p.name), { direction: 'top', offset: [0, -4] });
-    m.bindPopup(() => allSchoolPopup(p));
+    const hollow = isHollow(p);
+    const style = dotStyle(colourFor(p), { hollow, zoom, dark: darkMap() });
+    const m = L.circleMarker([p.lat, p.lng], { renderer: canvas, ...style });
+    m.hollow = hollow;
+    m.bindTooltip(esc(p.name), { direction: 'top', offset: tooltipAt(style) });
+    m.bindPopup(() => allSchoolPopup(p), { offset: popupAt(style) });
     m.addTo(layers.all);
     allMarkers.set(p.urn, m);
   }
-  if (home && prefs.find.within) {
-    // A ring shows how far "within a mile" of the street or home reaches.
-    L.circle([home.lat, home.lng], {
-      renderer: canvas,
-      radius: Number(prefs.find.within) * METRES_PER_MILE,
-      color: mapInk().line,
-      weight: 1.5,
-      dashArray: '5 6',
-      fill: false,
-      interactive: false,
-    }).addTo(layers.all);
+  if (prefs.find.within) {
+    // A ring around each place shows how far "within a mile" of it reaches.
+    for (const place of from) {
+      L.circle([place.lat, place.lng], {
+        renderer: canvas,
+        radius: Number(prefs.find.within) * METRES_PER_MILE,
+        color: mapInk().line,
+        weight: 1.5,
+        dashArray: '5 6',
+        fill: false,
+        interactive: false,
+      }).addTo(layers.all);
+    }
   }
   renderFind();
 }
+
+// Where a dot's label and popup stand: Leaflet's own places for a dot of radius 5, and higher by
+// however much bigger the dot is.
+const tooltipAt = ({ radius }) => L.point(0, 1 - radius);
+const popupAt = ({ radius }) => L.point(0, 12 - radius);
+
+/** Soft and small over the whole of London; solid, rimmed and larger as the map zooms in. */
+function restyleDots() {
+  const zoom = map.getZoom();
+  if (sizeStep(zoom) === dotStep) return; // most zooms leave them as they are
+  dotStep = sizeStep(zoom);
+  const dark = darkMap();
+  for (const dot of allMarkers.values()) {
+    const style = dotStyle(dot.options.fillColor, { hollow: dot.hollow, zoom, dark });
+    dot.setStyle(style);
+    dot.getTooltip().options.offset = tooltipAt(style);
+    dot.getPopup().options.offset = popupAt(style);
+    if (dot.isPopupOpen()) dot.getPopup().setLatLng(dot.getLatLng()); // which is what moves an open one
+  }
+}
+map.on('zoomend', restyleDots);
 
 function allSchoolPopup(p) {
   const div = document.createElement('div');
   const s = db.schools.get(p.urn) || p;
   const onList = state.schools.some((x) => x.urn === p.urn);
-  const home = origin();
+  const away = references().map((place) => `${milesText(milesFrom(place, p))} from ${place.label}`);
   const about = [
     s.phase_group,
     ages(s),
@@ -679,7 +705,7 @@ function allSchoolPopup(p) {
   div.innerHTML = `<div class="popup-name">${esc(p.name)}</div>
     <div class="muted">${about.map(esc).join(' · ')}</div>
     <div class="popup-chips">${ofstedChip(s, false)}${demand}</div>
-    ${home ? `<div class="muted">${esc(milesText(milesFrom(home, p)))} from ${state.spot ? esc(state.spot.name) : 'home'}</div>` : ''}
+    ${away.length ? `<div class="muted">${esc(away.join(' · '))}</div>` : ''}
     <div class="popup-actions">${onList ? '<span class="chip">On your list</span>' : `<button class="btn small primary" type="button">${ICONS.plus}Add to my list</button>`}</div>`;
   div.querySelector('button')?.addEventListener('click', async () => {
     map.closePopup();
@@ -692,14 +718,26 @@ function allSchoolPopup(p) {
 // Finding schools: filters for the "every London school" layer (discover.js)
 
 const findBox = $('#find');
-/** What distances are measured from: the street searched for here, else the home pin. */
-const origin = () => state.spot || commute?.home() || null;
-const filtered = () => Boolean(prefs.showAll && state.allSchools && activeCount(prefs.find, origin()));
+/** What distances are measured from: the street searched for here, else the home and work pins. */
+const references = () => {
+  if (state.spot) return [{ key: 'spot', label: state.spot.name, lat: state.spot.lat, lng: state.spot.lng }];
+  return [['home', commute?.home()], ['work', commute?.work()]]
+    .filter(([, place]) => place)
+    .map(([key, place]) => ({ key, label: key, lat: place.lat, lng: place.lng }));
+};
+const filtered = () => Boolean(prefs.showAll && state.allSchools && activeCount(prefs.find, references()));
+
+/** The icon beside each filter's name: what it narrows by, at a glance. */
+const FILTER_ICONS = { within: ICONS.ruler, ofsted: ICONS.award, sector: ICONS.pound, faith: ICONS.worship, gender: ICONS.people };
+const PHASE_ICONS = { Nursery: ICONS.sprout, Primary: ICONS.pencil, Secondary: ICONS.book, 'All-through': ICONS.stairs, '16 plus': ICONS.cap, 'Special / AP': ICONS.heart };
+
+/** The name of a drop-down, with its icon in front. */
+const controlName = (icon, text) => `<span class="ctl-name">${icon}${text}</span>`;
 
 /** One of the filters' drop-downs, labelled. */
 function filterSelect(key) {
   const [, label, choices] = SELECTS.find(([k]) => k === key);
-  return `<label class="control">${label} <select data-find="${key}">${options(choices, '')}</select></label>`;
+  return `<label class="control">${controlName(FILTER_ICONS[key] ?? '', label)} <select data-find="${key}">${options(choices, '')}</select></label>`;
 }
 
 $('#find-form').innerHTML = `
@@ -713,23 +751,23 @@ $('#find-form').innerHTML = `
     <div id="find-spot" class="find-spot" aria-live="polite"></div>
   </div>
   <div class="find-phases" role="group" aria-label="Phase">
-    ${PHASE_OPTIONS.map((phase) => `<button type="button" class="toggle" data-phase="${esc(phase)}" aria-pressed="false">${esc(phase)}</button>`).join('')}
+    ${PHASE_OPTIONS.map((phase) => `<button type="button" class="toggle" data-phase="${esc(phase)}" aria-pressed="false">${PHASE_ICONS[phase] ?? ''}${esc(phase)}</button>`).join('')}
   </div>
   <div class="controls">${filterSelect('within')}</div>
   <details class="more-filters">
-    <summary>More filters <span class="tab-count" id="more-count" hidden></span></summary>
+    <summary>${ICONS.filter}More filters <span class="tab-count" id="more-count" hidden></span></summary>
     <div class="controls">${SELECTS.filter(([key]) => key !== 'within').map(([key]) => filterSelect(key)).join('')}</div>
   </details>`;
 
-/** The filters, what they let through and (with a home pin) the nearest of those. */
+/** The filters, what they let through and (with a place to measure from) the nearest of those. */
 function renderFind() {
   const f = prefs.find;
-  const home = origin();
+  const from = references();
   for (const b of findBox.querySelectorAll('[data-phase]')) b.setAttribute('aria-pressed', f.phases.includes(b.dataset.phase));
   for (const select of findBox.querySelectorAll('[data-find]')) select.value = f[select.dataset.find];
   const within = findBox.querySelector('[data-find="within"]');
-  within.disabled = !home;
-  within.title = home ? '' : 'Search a street or pin your home first';
+  within.disabled = !from.length;
+  within.title = ['Search a street or pin your home or work first', '', 'Schools within this distance of home or of work'][Math.min(from.length, 2)];
   const more = SELECTS.filter(([key]) => key !== 'within' && f[key]).length; // the drop-downs that are folded away
   $('#more-count').textContent = more;
   $('#more-count').hidden = !more;
@@ -746,24 +784,60 @@ function renderFind() {
     results.innerHTML = '';
     return;
   }
-  const active = activeCount(f, home);
+  const active = activeCount(f, from);
   summary.innerHTML = `<span><strong>${num(state.allShown.length)}</strong> of ${num(state.allSchools.length)} schools${active ? ' match' : ''}</span>
     ${active ? `<button class="btn small" type="button" data-find-act="clear">${ICONS.cross}Clear filters</button>` : ''}`;
-  if (!home) {
-    results.innerHTML = `<p class="note">Search a street or postcode above, or <button class="linkish" type="button" data-find-act="home">pin your home</button>, to filter by distance and to list the nearest schools here.</p>`;
+  if (!from.length) {
+    results.innerHTML = `<p class="note">Search a street or postcode above, or <button class="linkish" type="button" data-find-act="places">pin your home or work</button>, to filter by distance and to list the nearest schools here.</p>`;
     return;
   }
+  const missing = state.spot ? [] : ['home', 'work'].filter((key) => !from.some((place) => place.key === key));
+  results.innerHTML = nearLists(from) + (missing.length
+    ? `<p class="note"><button class="linkish" type="button" data-find-act="places">Pin your ${missing[0]}</button> too, to list the schools nearest to it and to both.</p>`
+    : '');
+}
+
+/**
+ * The schools nearest each place, one list apiece: home, work and (with both) the two together.
+ * Each folds away to its heading and its first school; which are folded is remembered.
+ */
+function nearLists(from) {
+  const within = prefs.find.within;
   const onList = new Set(state.schools.map((s) => s.urn));
-  const rows = nearest(state.allShown, home).map(({ point: p, miles }) => `<li data-urn="${p.urn}">
+  const [home, work] = ['home', 'work'].map((key) => from.find((place) => place.key === key));
+  const n = from.length > 1 ? 5 : 8; // three lists, so fewer rows in each
+  const lists = from.map((place) => ({
+    key: place.key,
+    title: `Nearest to ${place.label}`,
+    rows: nearest(state.allShown, place, n, within).map(({ point, miles }) => ({ point, away: milesText(miles) })),
+  }));
+  if (home && work) {
+    lists.push({
+      key: 'both',
+      title: 'Nearest to both',
+      note: 'Ranked by whichever of the two is farther, so the first is close to both.',
+      rows: nearestBoth(state.allShown, home, work, n, within).map(({ point, miles: [fromHome, fromWork] }) => ({
+        point,
+        away: `${milesShort(fromHome)} from home · ${milesShort(fromWork)} from work`,
+      })),
+    });
+  }
+  const row = ({ point: p, away }) => `<li data-urn="${p.urn}">
       <span class="swatch${hollowClass(p)}" style="background:${colourFor(p)}"></span>
       <button type="button" class="linkish find-name" title="Show on the map">${esc(p.name)}</button>
       ${onList.has(p.urn) ? '<span class="chip">On your list</span>' : `<button class="icon-btn outlined" type="button" data-add title="Add to my list" aria-label="Add ${esc(p.name)} to my list">${ICONS.plus}</button>`}
-      <span class="muted small">${esc(p.phase_group)} · ${esc(milesText(miles))}</span>
-    </li>`);
-  results.innerHTML = rows.length ? `<h4>Nearest to ${state.spot ? esc(state.spot.name) : 'home'}</h4><ol>${rows.join('')}</ol>` : '<p class="note">No school matches all of that. Try one filter fewer.</p>';
+      <span class="muted small">${esc(p.phase_group)} · ${esc(away)}</span>
+    </li>`;
+  const none = (both) => (within
+    ? `No school that matches is that close${both ? ' to both' : ''}. Try a longer distance or one filter fewer.`
+    : 'No school matches all of that. Try one filter fewer.');
+  return lists.map(({ key, title, note, rows }) => `<details class="near" data-near="${key}"${prefs.nearShut.includes(key) ? '' : ' open'}>
+      <summary><h4>${esc(title)}</h4><span class="gist">${rows.length ? esc(rows[0].point.name) : ''}</span></summary>
+      ${rows.length ? `${note ? `<p class="near-note">${esc(note)}</p>` : ''}<ol>${rows.map(row).join('')}</ol>` : `<p class="note">${none(key === 'both')}</p>`}
+    </details>`).join('');
 }
 
-/** The filters or the home pin changed. */
+/** The filters, or the places they measure from, changed. */
 function applyFind() {
   if (state.allSchools) paintAllSchools();
   else renderFind();
@@ -776,12 +850,12 @@ function findChanged() {
   else setLayer('showAll', true); // filtering dots nobody can see would look broken
 }
 
-/** Show the whole of "within a mile of home" on the map. */
+/** Show the whole of "within a mile" of each place on the map. */
 function fitReach() {
-  const home = origin();
-  if (!home || !prefs.find.within) return;
+  const from = references();
+  if (!from.length || !prefs.find.within) return;
   const across = Number(prefs.find.within) * METRES_PER_MILE * 2;
-  map.fitBounds(L.latLng(home.lat, home.lng).toBounds(across), { padding: [30, 30] });
+  map.fitBounds(from.map((place) => L.latLng(place.lat, place.lng).toBounds(across)).reduce((all, bounds) => all.extend(bounds)), { padding: [30, 30] });
 }
 
 /** Centre the map on one of the dots and open its popup. */
@@ -834,7 +908,7 @@ findBox.addEventListener('click', (e) => {
     findChanged();
   } else if (act === 'show') {
     setLayer('showAll', true);
-  } else if (act === 'home') {
+  } else if (act === 'places') {
     commute.askForPlaces();
   } else if (act === 'forget') {
     setSpot(null);
@@ -851,15 +925,26 @@ findBox.addEventListener('change', (e) => {
   findChanged();
   if (key === 'within') fitReach();
 });
+// Folding or unfolding one of the lists of the nearest schools is remembered. It is saved on the click
+// itself (the list is about to flip) and not on the `toggle` event, which comes a moment later and
+// which redrawing the lists fires too. Enter and Space on the heading click it as well.
+findBox.addEventListener('click', (e) => {
+  const list = e.target.closest('.near > summary')?.parentElement;
+  if (!list) return;
+  const others = prefs.nearShut.filter((key) => key !== list.dataset.near);
+  prefs.nearShut = list.open ? [...others, list.dataset.near] : others;
+  savePrefs();
+});
 
 // ---------------------------------------------------------------------------
 // The list view has three jobs, one tab each, so that the shortlist is never pushed off the
-// screen by the other two: your schools, exploring the map, and the commute.
+// screen by the other two. They run in the order of use: exploring the map, the commute, and
+// your shortlist, which is where it all ends up.
 
-const TABS = ['list', 'find', 'commute'];
+const TABS = ['find', 'commute', 'list'];
 const tabBar = $('.tabs');
 
-/** Show one of the tabs. Which one is not remembered: a visit starts at the shortlist. */
+/** Show one of the tabs. Which one is not remembered: see below for where a visit starts. */
 function showTab(name, { focus = false } = {}) {
   if (!TABS.includes(name)) name = 'list';
   for (const tab of TABS) {
@@ -887,6 +972,11 @@ tabBar.addEventListener('keydown', (e) => {
   showTab(TABS[edge ?? (now + step + TABS.length) % TABS.length], { focus: true });
 });
 $('#browse-btn').addEventListener('click', () => showTab('find', { focus: true }));
+
+// A visit starts at the shortlist, the last of the tabs. While that is empty there is nothing to see
+// in it, so it starts at Explore, unless the address brings a school or a list with it. Read from
+// what is stored, not from the loaded data, so that the tabs do not change under the reader.
+if (!new Shortlist().urns().length && !/^#(example$|schools=|school-\d)/.test(location.hash)) showTab('find');
 
 // ---------------------------------------------------------------------------
 // Sidebar: list view
@@ -1470,6 +1560,7 @@ function hoverMarker(urn) {
 /** Add a school to the list. With `stay`, the page and the map are left where they are. */
 async function addSchool(urn, { stay = false } = {}) {
   try {
+    if (!stay && !state.schools.length) showTab('list'); // the first school: show where it has gone
     const { added, school } = db.add(urn);
     await loadSchools();
     if (state.selected) showList();
@@ -1664,6 +1755,7 @@ async function runImport() {
     if (n('not_found')) parts.push(`${n('not_found')} not found`);
     $('#import-note').textContent = parts.join(' · ');
     $('#import-text').value = '';
+    if (n('added') && !state.schools.length) showTab('list'); // the first schools: show where they have gone
     await loadSchools();
     if (n('added')) fitAll();
   } catch (e) {
@@ -2141,9 +2233,9 @@ function homesHtml(s) {
     </div>
     <h4>${renting ? 'To rent now' : 'For sale now'}</h4>
     <div class="controls">
-      <label class="control">Within <select id="h-radius">${options(RADII, prefs.radius)}</select></label>
-      <label class="control">Bedrooms <select id="h-beds">${options(beds, prefs.minBeds)}</select></label>
-      <label class="control">${renting ? 'Max rent' : 'Max price'} <select id="h-price">${options(prices, renting ? prefs.maxRent : prefs.maxPrice)}</select></label>
+      <label class="control">${controlName(ICONS.ruler, 'Within')} <select id="h-radius">${options(RADII, prefs.radius)}</select></label>
+      <label class="control">${controlName(ICONS.bed, 'Bedrooms')} <select id="h-beds">${options(beds, prefs.minBeds)}</select></label>
+      <label class="control">${controlName(renting ? ICONS.rent : ICONS.buy, renting ? 'Max rent' : 'Max price')} <select id="h-price">${options(prices, renting ? prefs.maxRent : prefs.maxPrice)}</select></label>
     </div>
     <div class="portals" id="portals"></div>
     <p class="note" id="portal-note"></p>
@@ -2152,7 +2244,7 @@ function homesHtml(s) {
         ? `<h4>Typical rents in ${esc(s.la || 'this borough')}</h4><div id="rent-panel"></div>`
         : `<h4>Recently sold nearby</h4>
     <div class="controls">
-      <label class="control">Sold in the last <select id="h-months">${options(PERIODS, prefs.months)}</select></label>
+      <label class="control">${controlName(ICONS.calendar, 'Sold in the last')} <select id="h-months">${options(PERIODS, prefs.months)}</select></label>
     </div>
     <div id="sales" style="margin-top:10px"></div>`
     }`;

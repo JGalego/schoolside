@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { NO_FILTERS, PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, faithGroup, matches, milesFrom, milesText, nearest } from '../../web/discover.js';
+import { NO_FILTERS, PHASE_OPTIONS, SELECTS, activeCount, cleanFilters, faithGroup, matches, milesFrom, milesShort, milesText, nearest, nearestBoth } from '../../web/discover.js';
 
 const point = (extra = {}) => ({
   urn: 1,
@@ -103,6 +103,49 @@ test('the nearest schools come first, and only with a home', () => {
   assert.equal(milesText(0.44), '0.4 miles');
   assert.equal(milesText(1.02), '1 mile');
   assert.equal(milesText(12.4), '12 miles');
+});
+
+test('with several places, a school is near enough if it is near any one of them', () => {
+  const work = { lat: HOME.lat + 5 * MILE_NORTH, lng: HOME.lng };
+  const byHome = point({ lat: HOME.lat + 0.4 * MILE_NORTH });
+  const byWork = point({ lat: work.lat - 0.3 * MILE_NORTH });
+  const between = point({ lat: HOME.lat + 2.5 * MILE_NORTH });
+  const f = only({ within: '1' });
+  assert.ok(matches(byHome, f, [HOME, work]));
+  assert.ok(matches(byWork, f, [HOME, work]));
+  assert.ok(!matches(between, f, [HOME, work]));
+  assert.ok(!matches(byWork, f, [HOME]), 'a place that is not given does not count');
+  assert.ok(matches(between, f, []), 'no places: the filter is not in force');
+  assert.equal(activeCount(f, [HOME, work]), 1);
+  assert.equal(activeCount(f, []), 0);
+  assert.equal(activeCount(f, HOME), 1, 'one place on its own still works');
+});
+
+test('the nearest to one place can be held to a distance', () => {
+  const points = [0.1, 3, 5.8, 2].map((miles, i) => point({ urn: i + 1, lat: HOME.lat + miles * MILE_NORTH }));
+  assert.deepEqual(nearest(points, HOME, 8, '2.5').map((r) => r.point.urn), [1, 4]);
+  assert.deepEqual(nearest(points, HOME, 2).map((r) => r.point.urn), [1, 4], 'no distance: just the count');
+  assert.deepEqual(nearest(points, HOME, 8, '0.05'), []);
+});
+
+test('the nearest to both are close to each place, not just to one', () => {
+  const work = { lat: HOME.lat + 6 * MILE_NORTH, lng: HOME.lng };
+  // 1 is by home, 3 is by work, 2 sits midway between them and 4 is a little nearer home than that
+  const points = [0.1, 3, 5.8, 2].map((miles, i) => point({ urn: i + 1, lat: HOME.lat + miles * MILE_NORTH }));
+  const ranked = nearestBoth(points, HOME, work, 3);
+  assert.deepEqual(ranked.map((r) => r.point.urn), [2, 4, 3], 'ranked by the farther of the two distances');
+  assert.ok(Math.abs(ranked[0].miles[0] - 3) < 0.01 && Math.abs(ranked[0].miles[1] - 3) < 0.01, 'and both distances come back');
+  assert.ok(ranked[1].miles[0] < ranked[1].miles[1], 'in the order the places were given');
+  assert.deepEqual(nearestBoth(points, HOME, work, 8, '3.5').map((r) => r.point.urn), [2], 'within: close to each');
+  assert.deepEqual(nearestBoth(points, HOME, work, 8, '2'), [], 'nothing is that close to both');
+  assert.deepEqual(nearestBoth(points, HOME, null), []);
+  assert.deepEqual(nearestBoth(points, null, work), []);
+});
+
+test('miles, written short', () => {
+  assert.equal(milesShort(0.44), '0.4 mi');
+  assert.equal(milesShort(1.02), '1 mi');
+  assert.equal(milesShort(12.4), '12 mi');
 });
 
 test('saved filters from another version are tidied, not trusted', () => {

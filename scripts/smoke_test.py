@@ -23,6 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import Page, Route, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TFL_RELAY = re.search(r"TFL_RELAY = '([^']*)'", (WEB / "journey.js").read_text(encoding="utf-8"))[1]
@@ -195,6 +196,20 @@ def outside_world(route: Route) -> None:
 # --- the walk-through ----------------------------------------------------------------------
 
 
+def map_idle(page: Page) -> None:
+    """Wait for the map to stop gliding: Leaflet ignores a move asked for while it is still on its way to the last."""
+    page.evaluate("() => { window.__mapCalm = false; }")
+    page.wait_for_function(
+        """() => {
+            const pane = document.querySelector('#map .leaflet-map-pane');
+            const gliding = pane.classList.contains('leaflet-zoom-anim') || pane.classList.contains('leaflet-pan-anim');
+            const wasCalm = window.__mapCalm;
+            window.__mapCalm = !gliding;
+            return wasCalm && !gliding; // calm for two frames running
+        }"""
+    )
+
+
 class Walk:
     def __init__(self, browser, base: str):
         self.browser = browser
@@ -253,7 +268,7 @@ def front_page(walk: Walk) -> None:
     walk.readable(page, "the front page")
     page.click(".actions .go")
     page.wait_for_selector("#search:not([disabled])")
-    walk.ok("and its button opens the map, at map/", page.url == walk.base + "map/" and page.is_visible("#empty"))
+    walk.ok("and its button opens the map, at map/, on Explore", page.url == walk.base + "map/" and page.is_visible("#pane-find"))
     page.click("a.brand")
     page.wait_for_selector(".steps")
     walk.ok("the app's name leads back", page.url == walk.base)
@@ -315,6 +330,7 @@ def example(walk: Walk) -> None:
     context.close()
 
     page = walk.open(width=390, height=780)
+    page.click("#tab-list")
     page.click("#example-btn")
     page.wait_for_function("document.querySelectorAll('.card').length === 5")
     page.click("[data-example='keep']")
@@ -371,11 +387,13 @@ def dark(walk: Walk) -> None:
 def first_visit(walk: Walk) -> None:
     print("A first visit")
     page = walk.open()
-    walk.ok("the empty state is shown", page.is_visible("#empty"))
+    page.wait_for_function("document.querySelector('#layers-count').textContent === '1'")
+    walk.ok("a first visit starts at Explore, with the schools on the map", page.get_attribute("#tab-find", "aria-selected") == "true" and page.is_visible("#pane-find"))
     page.fill("#search", "graveney")
     page.click(".suggestion >> nth=0")
     page.wait_for_selector(".card")
     walk.ok("searching adds a school with a pin", page.locator(".school-pin").count() == 1)
+    walk.ok("and shows the shortlist it went to", page.get_attribute("#tab-list", "aria-selected") == "true")
     walk.add_list(page, 3)
     walk.ok("pasting a list adds the rest", page.locator(".card").count() == 3 and page.locator(".school-pin").count() == 3)
     walk.ok("cards say how sought-after each school is", page.locator(".card .chip.outline").count() == 3)
@@ -394,7 +412,7 @@ def first_visit(walk: Walk) -> None:
     page.check("#toggle-boroughs")
     page.check("#toggle-tube")
     page.wait_for_selector(".key-lines")
-    walk.ok("layers switch on and the key lists them", page.inner_text("#layers-count") == "2")
+    walk.ok("layers switch on and the key lists them", page.inner_text("#layers-count") == "3")  # the schools were on already
     page.uncheck("#toggle-boroughs")
     page.uncheck("#toggle-tube")
     page.keyboard.press("Escape")
@@ -413,6 +431,7 @@ def first_visit(walk: Walk) -> None:
     page.click("[data-section='homes'] > summary")
     page.wait_for_selector(".sale")
     walk.ok("sold prices are listed and mapped", page.locator(".sale").count() == 4)
+    walk.ok("the filters for homes carry icons too", page.locator("#homes label.control > .ctl-name > svg.icon").count() == 4)
     walk.ok("sales at one postcode share a dot", "4 sales at 3 postcodes" in page.inner_text(".sales-bar"))
     page.hover(".sale >> nth=0")
     page.wait_for_selector(".leaflet-tooltip:has-text('EXAMPLE'), .leaflet-tooltip:has-text('Example Road')")
@@ -443,10 +462,12 @@ def discover(walk: Walk) -> None:
     print("Finding schools")
     counts = "(document.querySelector('#find-count').textContent.match(/([\\d,]+) of ([\\d,]+) schools/) || []).slice(1).map(n => Number(n.replace(/,/g, '')))"
     page = walk.open()
-    page.click("#browse-btn")
     page.wait_for_function(f"{counts}.length === 2")
     shown, total = page.evaluate(counts)
     walk.ok(f"browsing puts every London school on the map ({total})", shown == total > 2500 and page.inner_text("#layers-count") == "1")
+    pills, drop_downs = page.locator("#find-form .toggle"), page.locator("#find-form label.control")  # (the folded-away ones count too)
+    bare = page.locator("#find-form .toggle:not(:has(svg.icon)), #find-form label.control:not(:has(svg.icon))")
+    walk.ok(f"every filter carries an icon ({pills.count()} kinds of school, {drop_downs.count()} drop-downs)", pills.count() == 6 and drop_downs.count() == 5 and bare.count() == 0)
     walk.ok("the distance filter waits for a home pin", page.is_disabled("[data-find='within']"))
     page.click("[data-phase='Secondary']")
     painted = "getComputedStyle(document.querySelector(\"[data-phase='%s']\")).backgroundColor"
@@ -467,13 +488,14 @@ def discover(walk: Walk) -> None:
     page = walk.open(places=True)
     page.click("#tab-find")
     page.select_option("[data-find='within']", "2")
-    page.wait_for_selector("#find-results li")
-    rows = page.locator("#find-results li").count()
-    walk.ok(f"with a home pin the nearest schools are listed ({rows})", 1 <= rows <= 8)
-    page.click("#find-results [data-add] >> nth=0")
+    page.wait_for_selector("[data-near='home'] li")
+    rows = page.locator("[data-near='home'] li").count()
+    walk.ok(f"with a home pin the nearest schools are listed ({rows})", 1 <= rows <= 5)
+    page.click("[data-near='home'] [data-add] >> nth=0")
     page.wait_for_selector("#tab-count:not([hidden])")
     walk.ok("one click adds a school from that list, and the shortlist tab counts it", page.locator("#find-results li .chip").count() == 1 and page.inner_text("#tab-count") == "1")
-    page.click("#find-results .find-name >> nth=1")
+    walk.ok("without leaving Explore", page.get_attribute("#tab-find", "aria-selected") == "true")
+    page.click("[data-near='home'] .find-name >> nth=1")
     page.wait_for_selector(".leaflet-popup .popup-name")
     walk.ok("a name in the list opens that school on the map", page.locator(".leaflet-popup .btn").count() == 1)
     page.context.close()
@@ -489,7 +511,7 @@ def street(walk: Walk) -> None:
     page.keyboard.press("Enter")
     page.wait_for_selector("#find-results li")
     rows = page.locator("#find-results li").count()
-    walk.ok(f"choosing it lists the nearest schools ({rows})", 1 <= rows <= 8 and "nearest to example road" in page.inner_text("#find-results h4").lower())
+    walk.ok(f"choosing it lists the nearest schools ({rows})", 1 <= rows <= 8 and "nearest to example road" in page.locator("#find-results h4").first.inner_text().lower())
     walk.ok("the street is shown, and is not made home", "Example Road" in page.inner_text("#find-spot") and page.locator(".place-pin:not(.spot-pin)").count() == 0)
     walk.ok("it is pinned on the map", page.locator(".spot-pin").count() == 1)
     walk.ok("the distance filter now works", page.is_enabled("[data-find='within']"))
@@ -508,23 +530,151 @@ def street(walk: Walk) -> None:
     page.wait_for_selector("#find-street-list .suggestion")
     page.keyboard.press("Enter")
     page.wait_for_selector("#find-results h4:has-text('Example Road')")
+    walk.ok("a street takes the place of home and work while it is set", page.locator("#find-results h4").count() == 1)
     page.click("[data-find-act='forget']")
     page.wait_for_selector("#find-results h4:has-text('home')")
-    walk.ok("with a home pin, clearing the street goes back to measuring from home", "nearest to home" in page.inner_text("#find-results h4").lower())
+    heads = [h.lower() for h in page.locator("#find-results h4").all_inner_texts()]
+    walk.ok("with home and work pinned, clearing the street goes back to measuring from them", heads == ["nearest to home", "nearest to work", "nearest to both"])
+    page.context.close()
+
+
+def nearby(walk: Walk) -> None:
+    print("Nearest to home, work and both")
+    in_reach = "Number(document.querySelector('#find-count strong').textContent.replace(/,/g, ''))"
+    page = walk.open(places=True)
+    page.click("#tab-find")
+    page.wait_for_selector("#find-results li")
+    heads = lambda: [h.lower() for h in page.locator("#find-results h4").all_inner_texts()]
+    is_open = lambda key: page.evaluate(f"document.querySelector(\"[data-near='{key}']\").open")
+    first = lambda key: page.locator(f"[data-near='{key}'] .find-name").first.text_content()
+    walk.ok("with home and work pinned there are three lists: home, work and both", heads() == ["nearest to home", "nearest to work", "nearest to both"])
+    counts = [page.locator(f"[data-near='{key}'] li").count() for key in ("home", "work", "both")]
+    walk.ok(f"each shows a handful of schools {counts}", all(1 <= n <= 5 for n in counts))
+    walk.ok("the schools nearest work are not those nearest home", first("work") != first("home"))
+    walk.ok("a school near both says how far it is from each", all(w in page.inner_text("[data-near='both'] li >> nth=0") for w in ("from home", "from work")))
+    walk.ok("and that list says how it is ranked", "farther" in page.inner_text("[data-near='both']"))
+    page.click("[data-near='work'] .find-name >> nth=0")
+    page.wait_for_selector(".leaflet-popup .popup-name")
+    popup = page.inner_text(".leaflet-popup")
+    walk.ok("a school's popup says how far it is from each place", "from home" in popup and "from work" in popup)
+
+    name = first("home")
+    page.click("[data-near='home'] > summary")
+    page.wait_for_function("!document.querySelector(\"[data-near='home']\").open")
+    walk.ok("a list folds away to its heading, with its first school beside it", page.is_hidden("[data-near='home'] ol") and page.inner_text("[data-near='home'] .gist") == name)
+    walk.ok("the other lists stay open", is_open("work") and is_open("both"))
+    page.click("[data-near='work'] [data-add] >> nth=0")
+    page.wait_for_selector("#tab-count:not([hidden])")
+    walk.ok("a folded list stays folded when the lists are redrawn", not is_open("home") and is_open("work"))
+    page.reload()
+    page.wait_for_selector("#status.ready")
+    page.click("#tab-find")
+    page.wait_for_selector("[data-near='work'] li")
+    walk.ok("and on the next visit", not is_open("home") and is_open("work") and is_open("both"))
+    page.click("[data-near='home'] > summary")
+    page.wait_for_function("document.querySelector(\"[data-near='home']\").open")
+    page.reload()
+    page.wait_for_selector("#status.ready")
+    page.click("#tab-find")
+    page.wait_for_selector("[data-near='home'] li")
+    walk.ok("unfolding it is remembered too", is_open("home"))
+    shut = lambda: page.evaluate("JSON.parse(localStorage['home-school-prefs']).nearShut")
+    page.focus("[data-near='work'] > summary")
+    page.keyboard.press("Enter")
+    page.wait_for_function("!document.querySelector(\"[data-near='work']\").open")
+    folded = shut()
+    page.keyboard.press("Space")
+    page.wait_for_function("document.querySelector(\"[data-near='work']\").open")
+    walk.ok("the keyboard folds a list (Enter) and unfolds it (Space), and both are remembered", folded == ["work"] and shut() == [])
+
+    map_idle(page)
+    page.select_option("[data-find='within']", "2")
+    page.wait_for_function("document.querySelector('#find-count').textContent.includes(' match')")
+    both = page.evaluate(in_reach)
+    walk.ok("nothing is within 2 miles of both places, and the list says so", page.locator("[data-near='both'] li").count() == 0 and "close to both" in page.inner_text("[data-near='both']"))
+    away = page.eval_on_selector_all("[data-near='home'] li .small, [data-near='work'] li .small", "els => els.map(e => parseFloat(e.textContent.split('·')[1]))")
+    walk.ok(f"home's and work's lists keep to the distance ({len(away)} schools)", len(away) >= 2 and all(miles <= 2 for miles in away))
+    both_pins_in_view = """() => {
+      const map = document.querySelector('#map').getBoundingClientRect();
+      const pins = [...document.querySelectorAll('.place-pin:not(.spot-pin)')].map((pin) => pin.getBoundingClientRect());
+      return pins.length === 2 && pins.every((b) => b.left >= map.left && b.right <= map.right && b.top >= map.top && b.bottom <= map.bottom);
+    }"""
+    try:
+        page.wait_for_function(both_pins_in_view, timeout=5_000)  # the map glides over to take in both rings
+        framed = True
+    except PlaywrightTimeout:
+        framed = False
+    walk.ok("the map shows both places", framed)
+    page.context.close()
+
+    page = walk.open(storage={"schoolside-places": {"home": PLACES["home"]}})
+    page.click("#tab-find")
+    page.wait_for_selector("#find-results li")
+    heads = [h.lower() for h in page.locator("#find-results h4").all_inner_texts()]
+    rows = page.locator("[data-near='home'] li").count()
+    walk.ok(f"with only home pinned there is one list, and it is longer ({rows})", heads == ["nearest to home"] and rows == 8)
+    walk.ok("and a nudge to pin work", "pin your work" in page.inner_text("#find-results").lower())
+    page.select_option("[data-find='within']", "2")
+    page.wait_for_function("document.querySelector('#find-count').textContent.includes(' match')")
+    home_only = page.evaluate(in_reach)
+    walk.ok(f"pinning work as well puts more schools in reach ({both} against {home_only})", both > home_only)
+    page.click("[data-find-act='places']")
+    page.wait_for_selector("#pane-commute:not([hidden])")
+    walk.ok("the nudge goes to the box for work", page.evaluate("document.activeElement.id") == "place-work")
+    page.context.close()
+
+    page = walk.open(storage={"schoolside-places": {"work": PLACES["work"]}})
+    page.click("#tab-find")
+    page.wait_for_selector("#find-results li")
+    heads = [h.lower() for h in page.locator("#find-results h4").all_inner_texts()]
+    walk.ok("with only work pinned the list is of schools near it, with a nudge to pin home", heads == ["nearest to work"] and "pin your home" in page.inner_text("#find-results").lower())
+    page.context.close()
+
+
+# Leaflet keeps the map to itself; this catches it as it is made, so that the dots can be asked how they are drawn.
+CATCH_MAP = """
+(() => { let leaflet; Object.defineProperty(window, 'L', { configurable: true, get: () => leaflet,
+  set: (v) => { leaflet = v; v.Map.addInitHook(function () { window.__map = this; }); } }); })();
+"""
+# One graded school's dot: how wide, how solid, and what it is edged in.
+A_DOT = """() => { const dot = Object.values(window.__map?._layers || {}).find((l) => l.hollow === false);
+  return dot && { radius: dot.options.radius, solid: dot.options.fillOpacity === 1, white: dot.options.color === '#ffffff' }; }"""
+
+
+def dots(walk: Walk) -> None:
+    print("The dots")
+    page = walk.open()
+    page.add_init_script(CATCH_MAP)
+    page.reload()
+    page.wait_for_function(A_DOT)
+    overview = page.evaluate(A_DOT)
+    walk.ok("over the whole of London the dots are small, soft and edged in white", overview["white"] and not overview["solid"])
+    page.evaluate("() => { window.__map.setZoom(15, { animate: false }); }")
+    close = page.evaluate(A_DOT)
+    walk.ok(f"zoomed in they are solid, dark-rimmed and larger ({overview['radius']} to {close['radius']}px)", close["solid"] and not close["white"] and close["radius"] > overview["radius"])
+    page.click(".map-basemap [data-base='satellite']")
+    walk.ok("and on the photographs their rim is white", page.evaluate(A_DOT)["white"] and page.evaluate(A_DOT)["solid"])
     page.context.close()
 
 
 def tabs(walk: Walk) -> None:
     print("The tabs")
     page = walk.open()
-    walk.ok("a visit starts at the shortlist", page.get_attribute("#tab-list", "aria-selected") == "true" and page.is_visible("#pane-list") and page.is_hidden("#pane-find"))
-    page.focus("#tab-list")
-    page.keyboard.press("ArrowRight")
-    walk.ok("the arrow keys move between tabs", page.get_attribute("#tab-find", "aria-selected") == "true" and page.is_visible("#pane-find") and page.is_hidden("#pane-list"))
+    walk.ok("the tabs run from finding to keeping: Explore, Commute, Shortlist", [t.strip() for t in page.locator(".tabs [role='tab']").all_inner_texts()] == ["Explore", "Commute", "Shortlist"])
+    walk.ok("and each has an icon", page.locator(".tabs [role='tab'] > svg.icon").count() == 3)
+    walk.ok("with nothing on the shortlist, a visit starts at Explore", page.get_attribute("#tab-find", "aria-selected") == "true" and page.is_visible("#pane-find") and page.is_hidden("#pane-list"))
+    page.click("#tab-list")
+    walk.ok("and the empty shortlist says how to fill it", page.is_visible("#empty"))
+    page.keyboard.press("ArrowLeft")
+    walk.ok("the arrow keys move between tabs", page.get_attribute("#tab-commute", "aria-selected") == "true" and page.is_visible("#commute-panel") and page.is_hidden("#pane-list"))
+    page.keyboard.press("Home")
+    walk.ok("Home goes to the first", page.get_attribute("#tab-find", "aria-selected") == "true" and page.is_visible("#pane-find"))
     page.keyboard.press("End")
-    walk.ok("End goes to the last", page.get_attribute("#tab-commute", "aria-selected") == "true" and page.is_visible("#commute-panel"))
+    walk.ok("End goes to the last", page.get_attribute("#tab-list", "aria-selected") == "true" and page.is_visible("#pane-list"))
     page.keyboard.press("ArrowRight")
-    walk.ok("and the tabs go round", page.get_attribute("#tab-list", "aria-selected") == "true")
+    round_right = page.get_attribute("#tab-find", "aria-selected") == "true"
+    page.keyboard.press("ArrowLeft")
+    walk.ok("and the tabs go round, both ways", round_right and page.get_attribute("#tab-list", "aria-selected") == "true")
     walk.ok("home and work can be set before there is a school", page.locator("#commute-panel .place").count() == 2 and not page.evaluate("document.querySelector('#commute-panel').hidden"))
     page.click("#browse-btn")
     walk.ok("Browse the map goes to Explore, with the schools on the map", page.get_attribute("#tab-find", "aria-selected") == "true" and page.inner_text("#layers-count") == "1")
@@ -537,6 +687,14 @@ def tabs(walk: Walk) -> None:
     page.click("[data-act='places']")
     page.wait_for_selector("#pane-commute:not([hidden])")
     walk.ok("'Set home and work' on a school's page opens the commute tab at the first box", page.evaluate("document.activeElement.id") == "place-home")
+    page.goto(walk.base + "map/")  # back another day, with a list by now
+    page.wait_for_selector(".card")
+    walk.ok("with schools on it, a visit starts at the shortlist", page.get_attribute("#tab-list", "aria-selected") == "true" and page.is_visible("#pane-list"))
+    page.context.close()
+
+    page = walk.open(path="#schools=137005")
+    page.wait_for_selector("#share-banner:not([hidden])")
+    walk.ok("a shared link opens at the shortlist too, where its schools will go", page.get_attribute("#tab-list", "aria-selected") == "true")
     page.context.close()
 
 
@@ -861,7 +1019,7 @@ def main() -> int:
         except Exception:  # no bundled Chromium: use an installed Chrome
             browser = p.chromium.launch(channel="chrome", **launch)
         walk = Walk(browser, base)
-        for part in (front_page, example, dark, first_visit, discover, street, tabs, map_tools, commute, side_by_side, report, news, school_pages, shared_link, phone):
+        for part in (front_page, example, dark, first_visit, discover, street, nearby, dots, tabs, map_tools, commute, side_by_side, report, news, school_pages, shared_link, phone):
             try:
                 part(walk)
             except Exception as exc:  # a step that never happened: say which, then go on to the others

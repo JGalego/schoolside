@@ -147,13 +147,13 @@ button { font: inherit; color: inherit; }
 .icon-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 /* Things that fold: a chevron after the summary instead of the browser's triangle. */
-.fold > summary, .section > summary, .commute-panel details > summary { list-style: none; cursor: pointer; }
-.fold > summary::-webkit-details-marker, .section > summary::-webkit-details-marker, .commute-panel details > summary::-webkit-details-marker { display: none; }
-.section > summary::after, .commute-panel details > summary::after, .key-head::after {
+.fold > summary, .section > summary, .near > summary, .commute-panel details > summary { list-style: none; cursor: pointer; }
+.fold > summary::-webkit-details-marker, .section > summary::-webkit-details-marker, .near > summary::-webkit-details-marker, .commute-panel details > summary::-webkit-details-marker { display: none; }
+.section > summary::after, .near > summary::after, .commute-panel details > summary::after, .key-head::after {
   content: ""; flex: none; width: 6px; height: 6px; margin: -3px 3px 0 2px;
   border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); transition: transform .15s;
 }
-.section[open] > summary::after, .commute-panel details[open] > summary::after, .key-head[aria-expanded="false"]::after { transform: rotate(-135deg); margin-top: 3px; }
+.section[open] > summary::after, .near[open] > summary::after, .commute-panel details[open] > summary::after, .key-head[aria-expanded="false"]::after { transform: rotate(-135deg); margin-top: 3px; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
@@ -235,6 +235,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .tab[aria-selected="true"] { color: var(--link); border-bottom-color: var(--accent); }
 .tab-count { min-width: 19px; padding: 1px 6px; border-radius: 999px; background: var(--l0-bg); color: var(--ink-2); font-size: 12.5px; font-weight: 700; }
 .tab[aria-selected="true"] .tab-count { background: var(--accent); color: #fff; }
+@media (max-width: 340px) { .tab { gap: 4px; padding-left: 3px; padding-right: 3px; font-size: 14px; } .tab .icon { width: 14px; height: 14px; } } /* the smallest phones: three tabs, icons and a count */
 [role="tabpanel"][hidden] { display: none; }
 
 /* Explore: filters for the "every London school" layer, and the nearest matches. */
@@ -248,10 +249,12 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .spot-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .find-spot .btn { flex: none; }
 .find-phases { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
-.toggle { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px; font-size: 13.5px; cursor: pointer; color: var(--ink-2); }
+.toggle { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px 4px 9px; font-size: 13.5px; cursor: pointer; color: var(--ink-2); }
+.toggle .icon { width: 14px; height: 14px; }
 .toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .more-filters { margin-top: 12px; }
 .more-filters > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--link); font-weight: 550; font-size: 14px; }
+.more-filters > summary .icon { width: 15px; height: 15px; }
 .more-filters[open] > summary { margin-bottom: 10px; }
 .find .control { flex: 1 1 128px; min-width: 0; }
 .find .control select { width: 100%; }
@@ -260,6 +263,15 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .find-count:empty { display: none; }
 .find-results h4 { margin: 12px 0 2px; font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .find-results ol { list-style: none; margin: 0; padding: 0; }
+/* The lists of nearest schools each fold to one line: the heading, and the first school while shut. */
+.near { border-top: 1px solid var(--line-2); }
+.near:first-child { margin-top: 12px; }
+.near > summary { display: flex; align-items: center; gap: 10px; padding: 9px 0 7px; }
+.near > summary:hover h4 { color: var(--ink); }
+.find-results .near > summary h4 { margin: 0; flex: none; }
+.near-note { margin: 0 0 2px; font-size: 13px; color: var(--muted); }
+.near > .note { margin: 2px 0 10px; }
+.find-results > .note { margin-top: 12px; }
 .find-results li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 9px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-2); }
 .find-results li:first-child { border-top: 0; }
 .find-results li > .icon-btn, .find-results li > .chip { grid-column: 3; grid-row: 1 / span 2; }
@@ -373,7 +385,7 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 .section > summary:hover { background: var(--hover); }
 .section h3 { font-size: 15px; flex: none; }
 .gist { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.section[open] > summary .gist { visibility: hidden; }
+.section[open] > summary .gist, .near[open] > summary .gist { visibility: hidden; }
 .section-body { padding: 0 18px 16px; }
 .section h4 { font-size: 14px; color: var(--ink-2); margin: 14px 0 8px; }
 .earlier { margin-top: 12px; }
@@ -392,6 +404,8 @@ input[type="time"], input[type="date"] { font: inherit; color: var(--ink); backg
 
 .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
 .control { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
+.ctl-name { display: inline-flex; align-items: center; gap: 6px; }
+.ctl-name .icon { width: 14px; height: 14px; color: var(--muted); }
 .mode-seg { display: flex; width: 100%; }
 .mode-seg .seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; font-size: 14px; font-weight: 600; }
 .portals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
