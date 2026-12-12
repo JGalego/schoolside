@@ -189,8 +189,10 @@ footer .support a { display: inline-flex; align-items: center; gap: 7px; font-we
 }
 
 /* --- applying for Reception, and the most sought-after --- */
-/* Lines here run to the width there is: balancing them broke names and sentences early. */
-.fresh h1, .fresh h2, .fresh .lead, .fresh b, .fresh span { text-wrap: wrap; }
+/* Names run to the width there is (balancing broke them early); sentences and headings are
+   balanced, so that none ends in a line of one word. */
+.fresh b, .fresh span { text-wrap: pretty; }
+.fresh h1, .fresh .lead, .fresh p, .fresh .steps span, .fresh .timeline span, .fresh .stat span { text-wrap: balance; }
 .fresh .lead { max-width: none; }
 .stat { display: flex; align-items: center; gap: 16px; margin: 4px 0 0; }
 .stat b { color: var(--count); font-size: clamp(52px, 11vw, 80px); line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
